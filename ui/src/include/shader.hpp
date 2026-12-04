@@ -4,9 +4,9 @@
 #include <string>
 
 // #define DEBUG_SHADER
-#define TOTAL_SHADERS 10
-#define TOTAL_VERTEX_SHADERS 5
-#define TOTAL_FRAGMENT_SHADERS 9
+#define TOTAL_SHADERS 11
+#define TOTAL_VERTEX_SHADERS 6
+#define TOTAL_FRAGMENT_SHADERS 10
 #define TOTAL_UNIFORMS 29
 
 #define U_DEFAULT_COLOR             0
@@ -56,6 +56,7 @@ enum Shaders {
     SHADER_RECTANGLE,
     SHADER_IMAGE,
     SHADER_RECTANGLE_FADEIN,
+    SHADER_LINE,
 };
 
 extern uint32_t uniforms[TOTAL_UNIFORMS];

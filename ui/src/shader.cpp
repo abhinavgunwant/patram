@@ -101,6 +101,24 @@ string vertexShaders[] = {
         "topLeft = dim.xy;\n"
         "dimensions = dim.zw;\n"
     "}\0",
+
+    // Line Shader
+    "#version 460 core\n"
+    "layout (location = 0) in vec2 pos;\n"
+    "layout (location = 1) in uint colorIndex;\n"
+    "layout (std140, binding = 1) uniform Colors {\n"
+        "vec4 colors[36];\n"
+    "};\n"
+    "layout (std140, binding = 0) uniform Common {\n"
+        "vec2 resolution;\n"
+        "bool dark;\n"
+    "};\n"
+    "out vec4 color;\n"
+    "void main() {\n"
+        "color = colors[colorIndex];\n"
+        "vec2 uv = pos / resolution * 2;\n"
+        "gl_Position = vec4(uv.x - 1, 1 - uv.y, 0.0f, 1.0f);\n"
+    "}\0",
 };
 
 string fragmentShaders[] = {
@@ -427,6 +445,14 @@ string fragmentShaders[] = {
     "void main() {\n"
         "FragColor = vec4(color.rgb, time * 2);\n"
     "}\0",
+
+    // Line Shader
+    "#version 460 core\n"
+    "out vec4 FragColor;\n"
+    "in vec4 color;\n"
+    "void main() {\n"
+        "FragColor = color;\n"
+    "}\0",
 };
 
 uint32_t shaders[] = { 0 };
@@ -531,6 +557,7 @@ void initShaders() {
     shaders[7] = compile(7, 4, 6); // SHADER_RECTANGLE
     shaders[8] = compile(8, 1, 7); // SHADER_IMAGE
     shaders[9] = compile(9, 4, 8); // SHADER_RECTANGLE_FADEIN
+    shaders[10] = compile(10, 5, 9); // SHADER_LINE
 
     #ifdef DEBUG_SHADER
         auto now = chrono::high_resolution_clock::now();

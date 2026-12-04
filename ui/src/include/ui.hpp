@@ -223,6 +223,7 @@
 // #define DEBUG_LAYOUT
 // #define DEBUG_RENDER
 #define DEBUG_CB_IMAGES
+#define DEBUG_CB_TABLES
 #define DEBUG_CONTENT_BLOCKS
 // #define DEBUG_SCROLL
 // #define DEBUG_CURSOR_SHAPE
@@ -254,6 +255,9 @@
 
 #define BOUNDS_ENABLE_HOVER     0b00000001
 #define BOUNDS_ENABLE_CLICK     0b00000010
+
+#define TABLE_CELL_PADDING      10.0f
+#define TABLE_LINE_THICKNESS    1.0f
 
 using namespace std;
 
@@ -334,6 +338,12 @@ struct CommonUniforms {
     uint32_t dark;
 };
 
+struct LineVertex {
+    float x;
+    float y;
+    uint32_t colorIndex;
+};
+
 struct RectVertex {
     float x;
     float y;
@@ -351,6 +361,11 @@ struct TextVertex {
     float s;
     float t;
     uint32_t colorIndex;
+};
+
+struct TableCellInfo {
+    string text;
+    float width;
 };
 
 void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
@@ -699,6 +714,7 @@ struct GlobalRenderInfo {
     RenderInfo uiIconLayer;
     RenderInfo icon;
     RenderInfo rect;
+    RenderInfo line;
     RenderInfo image;
     RenderInfo fps;
 
@@ -992,8 +1008,10 @@ void renderContentBlockBounds(
     float currentBoundY,
     float currentBoundHeight,
     uint32_t index,
+    vector<vector<TableCellInfo>>& table,
     vector<TextVertex>& textVertices,
-    vector<RectVertex>& rva
+    vector<RectVertex>& rva,
+    vector<LineVertex>& lv
 );
 ContentFragmentRenderResult renderContentFragment(
     float& x,
@@ -1015,6 +1033,7 @@ bool renderContentBlock(
     Vec2 &resolution,
     Vec2 &cursor,
     uint32_t index,
+    vector<vector<TableCellInfo>>& table,
     vector<TextVertex>& iconVertices,
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva

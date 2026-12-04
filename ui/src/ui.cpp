@@ -309,6 +309,52 @@ void showWindow() {
     glfwSetInputMode(window, GLFW_LOCK_KEY_MODS, GLFW_TRUE);
 }
 
+inline void addLine(
+    float x1, float y1, float x2, float y2,
+    uint32_t colorIndex, vector<LineVertex>& lv
+) {
+    lv.insert(lv.end(), { { x1, y1, colorIndex }, { x2, y2, colorIndex }, });
+}
+
+inline void drawLines(RenderInfo& ri, vector<LineVertex>& lv, bool redraw) {
+    glBindVertexArray(ri.vao);
+
+    if (redraw && !lv.empty()) {
+        #ifdef DEBUG_RENDER
+        if (!lv.empty()) {
+            cout << "\nDEBUG: redrawing lines (" << lv.size() << " vertices).";
+
+            printLineVertex(lv);
+        } else {
+            cout << "\nDEBUG: empty line!";
+        }
+        #endif
+
+        glBindBuffer(GL_ARRAY_BUFFER, ri.vbo);
+
+        if (ri.numVertices < lv.size()) {
+            ri.numVertices = lv.size();
+            ri.bufferSize = lv.size() * sizeof(LineVertex);
+            glBufferData(GL_ARRAY_BUFFER, lv.size() * sizeof(LineVertex), &lv[0], GL_DYNAMIC_DRAW);
+        } else {
+            for (uint32_t i=lv.size(); i<ri.numVertices; i+=2) {
+                lv.insert(lv.begin(), { LineVertex { 0 }, LineVertex { 0 } });
+            }
+
+            if (lv.size() != ri.numVertices) {
+                ri.numVertices = lv.size();
+                ri.bufferSize = lv.size() * sizeof(LineVertex);
+            }
+
+            glBufferSubData(GL_ARRAY_BUFFER, 0, ri.bufferSize, &lv[0]);
+        }
+    }
+
+    glUseProgram(shaders[SHADER_LINE]);
+
+    glDrawArrays(GL_LINES, 0, ri.numVertices);
+}
+
 void addRectangle(
     float x, float y, float w, float h,
     uint32_t colorIndex, float borderRadius, vector<RectVertex>& rva
@@ -2424,6 +2470,19 @@ void setupUI(bool isDarkTheme, Arena& arena, uint8_t* pngData) {
     grInfo.rect.numVertices = 6;
     grInfo.rect.bufferSize = 6 * sizeof(RectVertex);
 
+    grInfo.line.numVertices = 8;
+    grInfo.line.bufferSize = 8 * 2 * sizeof(LineVertex);
+
+    glGenVertexArrays(1, &grInfo.line.vao);
+    glBindVertexArray(grInfo.line.vao);
+    glGenBuffers(1, &grInfo.line.vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, grInfo.line.vbo);
+    glBufferData(GL_ARRAY_BUFFER, grInfo.line.bufferSize, nullptr, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LineVertex), (void*) 0);
+    glVertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(LineVertex), (void*) (2 * sizeof(float)));
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+
     SETUP_BUFFERS_RECT(grInfo.uiRectLayer0.vao, grInfo.uiRectLayer0.vbo, NULL, 60 * sizeof(RectVertex));
     grInfo.uiRectLayer0.numVertices = 60;
     grInfo.uiRectLayer0.bufferSize = 60 * sizeof(RectVertex);
@@ -4441,7 +4500,8 @@ inline Vec2 getCBVerticalMargins(ContentBlockType cbType) {
         case ContentBlockType::Numbering:
         case ContentBlockType::Bullet: return { 4.0f, 0.0f };
         case ContentBlockType::Quote:
-        case ContentBlockType::Code: return { 0.0f, 0.0f };
+        case ContentBlockType::Code:
+        case ContentBlockType::TableRow: return { 0.0f, 0.0f };
 
         default: return { 16.0f, 8.0f };
     }
@@ -7290,9 +7350,11 @@ void renderElement(
                 i = offset;
             }
 
+            vector<vector<TableCellInfo>> table;
             vector<TextVertex> iconVertices;
             vector<TextVertex> textVertices;
             vector<RectVertex> rva;
+            vector<LineVertex> lv;
 
             if (grInfo.redraw) {
                 iconVertices.reserve(grInfo.icon.bufferSize > 9600 ? grInfo.icon.bufferSize : 9600);
@@ -7331,6 +7393,7 @@ void renderElement(
                         if (
                             itr->type == ContentBlockType::Code
                             || itr->type == ContentBlockType::Quote
+                            || itr->type == ContentBlockType::TableRow
                         ) {
                             startBlock = *itr;
                             currentBoundType = itr->type;
@@ -7362,7 +7425,7 @@ void renderElement(
                 if (renderContentBlock(
                     tab, itr, currentBoundType, currentBoundY,
                     currentBoundHeight, currentBoundActive, resolution,
-                    cursor, i, iconVertices, textVertices, rva
+                    cursor, i, table, iconVertices, textVertices, rva
                 )) {
                     if (!visible) {
                         tab->firstVisibleCBIndex = i;
@@ -7382,8 +7445,10 @@ void renderElement(
                         currentBoundY,
                         currentBoundHeight,
                         i,
+                        table,
                         textVertices,
-                        rva
+                        rva,
+                        lv
                     );
 
                     currentBoundHeight = 0.0f;
@@ -7394,6 +7459,8 @@ void renderElement(
 
                 if (end) { break; }
             }
+
+            drawLines(grInfo.line, lv, grInfo.redraw);
 
             drawRectangles(grInfo.rect, rva, grInfo.redraw);
 
@@ -8409,8 +8476,10 @@ void renderContentBlockBounds(
     float currentBoundY,
     float currentBoundHeight,
     uint32_t index,
+    vector<vector<TableCellInfo>>& table,
     vector<TextVertex>& textVertices,
-    vector<RectVertex>& rva
+    vector<RectVertex>& rva,
+    vector<LineVertex>& lv
 ) {
     if (currentBoundType == ContentBlockType::Code) {
         string languageText = start.rope->substring(3, start.rope->length() - 3);
@@ -8465,6 +8534,150 @@ void renderContentBlockBounds(
             0,
             rva
         );
+    } else if (currentBoundType == ContentBlockType::TableRow) {
+        #define MAX_COLUMNS 16
+
+        float maxColWidths[16] = { 0 };
+        float avgColWidths[16] = { 0 };
+        uint32_t colCellCount[16] = { 0 };
+
+        uint32_t totalColumns = 0;
+
+        #ifdef DEBUG_CB_TABLES
+        uint32_t rowIndex = 0;
+        #endif
+
+        for (vector<TableCellInfo> row: table) {
+            uint32_t columnIndex = 0;
+
+            #ifdef DEBUG_CB_TABLES
+            cout << "\nRow: " << rowIndex++;
+            #endif
+
+            for (TableCellInfo cell: row) {
+                if (!cell.text.empty()) {
+                    avgColWidths[columnIndex] += cell.width;
+                    ++colCellCount[columnIndex];
+
+                    if (cell.width > maxColWidths[columnIndex]) {
+                        maxColWidths[columnIndex] = cell.width;
+                    }
+                }
+
+                #ifdef DEBUG_CB_TABLES
+                cout << "\n\tColumn " << columnIndex << ", text: \""
+                    << cell.text << "\", width: " << cell.width;
+                #endif
+
+                ++columnIndex;
+            }
+
+            if (columnIndex > totalColumns) {
+                totalColumns = columnIndex;
+            }
+        }
+
+        uint32_t i = 0;
+
+        const float margins = totalColumns * TABLE_CELL_PADDING * 2
+            + TABLE_LINE_THICKNESS * (totalColumns + 1);
+        const float targetWidth = contentRight - contentLeft - margins;
+
+        float tableWidth = 0.0f;
+        float tableHeight = 0.0f;
+
+        for (int i=0; i<totalColumns; ++i) {
+            tableWidth += maxColWidths[i];
+        }
+
+        #ifdef DEBUG_CB_TABLES
+        uint32_t columnIndex = 0;
+        cout << "\nMaximum Column Widths: (total: " << tableWidth << ")";
+
+        for (int i=0; i<totalColumns; ++i) {
+            cout << "\n\tColumn " << i << ": " << maxColWidths[i];
+        }
+        #endif
+
+        bool drawAdjusted = false;
+
+        if (tableWidth > targetWidth) {
+            cout << "\nDEBUG: Adjusting the table dimensions";
+            float totalAvgWidth = 0.0f;
+
+            for (int i=0; i<totalColumns; ++i) {
+                if (colCellCount[i] != 0) {
+                    avgColWidths[i] = avgColWidths[i] / colCellCount[i];
+                    totalAvgWidth += avgColWidths[i];
+                }
+            }
+
+            if (totalAvgWidth > targetWidth) {
+                for (int i=0; i<totalColumns; ++i) {
+                    avgColWidths[i] = avgColWidths[i] / totalAvgWidth * targetWidth;
+                }
+            }
+
+            tableWidth = 0.0f;
+
+            for (int i=0; i<totalColumns; ++i) {
+                tableWidth += avgColWidths[i];
+            }
+
+            drawAdjusted = true;
+        }
+
+        cout << "\nDEBUG: Starting table rendering..." << currentBoundHeight;
+
+        const uint8_t fontSize = getCBFontSize(ContentBlockType::TableRow);
+        const uint32_t lineColor = darkTheme ? WHITE_INDEX : BLACK_INDEX;
+
+        const float lineHeight = LINE_HEIGHT(fontSize);
+        float x = contentLeft;
+        float y = currentBoundY;
+
+        addLine(x, y, x + tableWidth + margins, y, lineColor, lv);
+
+        for (vector<TableCellInfo> row : table) {
+            x = contentLeft;
+            uint32_t colIndex = 0;
+            float rowHeight = 0.0f;
+
+            for (TableCellInfo column : row) {
+                x += TABLE_CELL_PADDING + TABLE_LINE_THICKNESS;
+
+                RopeRenderResult rrr = appendTextVertices(
+                    x, y, column.text, CHARACTER_REGULAR, lineColor, fontSize, textVertices
+                );
+
+                if (rrr.height > rowHeight) {
+                    rowHeight = rrr.height;
+                }
+
+                x += (drawAdjusted ? avgColWidths[colIndex] : maxColWidths[colIndex])
+                    + TABLE_CELL_PADDING;
+
+                ++colIndex;
+            }
+
+            y += rowHeight + TABLE_LINE_THICKNESS;
+            tableHeight += rowHeight + TABLE_LINE_THICKNESS;
+
+            addLine(contentLeft, y, contentLeft + tableWidth + margins, y, lineColor, lv);
+        }
+
+        x = contentLeft;
+        y = currentBoundY;
+        const float y2 = y + tableHeight;
+
+        for (int i=0; i<totalColumns; ++i) {
+            addLine(x, y, x, y2, lineColor, lv);
+
+            x += (drawAdjusted ? avgColWidths[i] : maxColWidths[i])
+                + TABLE_CELL_PADDING * 2 + TABLE_LINE_THICKNESS;
+        }
+
+        addLine(x, y, x, y2, lineColor, lv);
     }
 }
 
@@ -8627,6 +8840,7 @@ inline bool renderContentBlock(
     Vec2 &resolution,
     Vec2 &cursor,
     uint32_t index,
+    vector<vector<TableCellInfo>>& table,
     vector<TextVertex>& iconVertices,
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva
@@ -8677,7 +8891,6 @@ inline bool renderContentBlock(
             case ContentBlockType::Paragraph:
             case ContentBlockType::Code:
             case ContentBlockType::Quote:
-            case ContentBlockType::TableRow:
                 renderRope = isActive;
                 break;
 
@@ -8789,6 +9002,45 @@ inline bool renderContentBlock(
                 }
             }
             break;
+
+            case ContentBlockType::TableRow: {
+                renderRope = isActive;
+
+                if (!isActive) {
+                    vector<TableCellInfo> row;
+                    float height = 0.0f;
+                    uint32_t rows = 0;
+
+                    for (MarkdownFragment frag: md.fragments) {
+                        string text = cb->rope->substring(frag.text);
+
+                        RopeRenderResult rrr = getTextDimensions(
+                            text,
+                            contentLeft,
+                            0.0f,
+                            CHARACTER_REGULAR,
+                            getCBFontSize(cb->type),
+                            contentLeft,
+                            numeric_limits<float>::infinity()
+                        );
+
+                        row.push_back({ text, rrr.width });
+
+                        if (rrr.height > height) {
+                            height += rrr.height;
+                        }
+
+                        if (rrr.rows > rows) {
+                            rows = rrr.rows;
+                        }
+                    }
+
+                    table.push_back(row);
+                    cb->height = height;
+                    cb->rows = rows;
+                }
+            }
+            break;
         }
 
         if (renderRope) {
@@ -8817,6 +9069,7 @@ inline bool renderContentBlock(
             if (
                 currentBoundType == ContentBlockType::Code
                 || currentBoundType == ContentBlockType::Quote
+                || currentBoundType == ContentBlockType::TableRow
             ) {
                 if (currentBoundY == -1.0f) {
                     currentBoundY = y;
@@ -8835,9 +9088,13 @@ inline bool renderContentBlock(
 
                 Markdown boundMd = parser.parseAs((uint8_t) currentBoundType);
 
-                if (!boundMd.fragments.empty()) {
+                if (
+                    !boundMd.fragments.empty()
+                    && currentBoundType != ContentBlockType::TableRow
+                ) {
                     ContentFragmentRenderResult res = renderContentFragment(
-                        x, y, boundMd.fragments[0], *cb, index, iconVertices, textVertices, rva
+                        x, y, boundMd.fragments[0], *cb, index, iconVertices,
+                        textVertices, rva
                     );
 
                     float lineHeight = currentBoundType == ContentBlockType::Code
@@ -11969,6 +12226,21 @@ void printRectVertex(vector<RectVertex> rv) {
             << ", w: " << j->w << ", h: " << j->h
             << ", colorIndex: " << j->colorIndex << ", borderRadius: "
             << j->borderRadius << " }";
+    }
+}
+void printLineVertex(vector<LineVertex> rv) {
+    uint32_t i = 0;
+    for (
+        vector<LineVertex>::iterator j = rv.begin();
+        j != rv.end();
+        ++j, ++i
+    ) {
+        if (i % 2 == 0) {
+            cout << "\nDEBUG: LINE:";
+        }
+
+        cout << "\n    LineVertex { x: " << j->x << ", y: " << j->y
+            << ", colorIndex: " << j->colorIndex << " }";
     }
 }
 #endif
