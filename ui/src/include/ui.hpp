@@ -366,6 +366,7 @@ struct TextVertex {
 struct TableCellInfo {
     string text;
     float width;
+    bool separator;
 };
 
 void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods);

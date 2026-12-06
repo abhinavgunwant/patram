@@ -8542,17 +8542,21 @@ void renderContentBlockBounds(
         uint32_t colCellCount[16] = { 0 };
 
         uint32_t totalColumns = 0;
-
-        #ifdef DEBUG_CB_TABLES
         uint32_t rowIndex = 0;
-        #endif
+
+        bool hasTitle = false;
+        bool titleRow = false;
+        bool titleColumn = false;
 
         for (vector<TableCellInfo> row: table) {
             uint32_t columnIndex = 0;
 
             #ifdef DEBUG_CB_TABLES
-            cout << "\nRow: " << rowIndex++;
+            cout << "\nRow: " << rowIndex;
             #endif
+
+            bool foundRowSeparator = true;
+            bool foundColumnSeparator = false;
 
             for (TableCellInfo cell: row) {
                 if (!cell.text.empty()) {
@@ -8561,6 +8565,20 @@ void renderContentBlockBounds(
 
                     if (cell.width > maxColWidths[columnIndex]) {
                         maxColWidths[columnIndex] = cell.width;
+                    }
+
+                    foundRowSeparator = false;
+                } else {
+                    if (rowIndex == 1) {
+                        foundRowSeparator &= cell.separator;
+                    }
+
+                    if (columnIndex == 1) {
+                        if (!foundRowSeparator) {
+                            foundColumnSeparator |= cell.separator;
+                        } else {
+                            foundColumnSeparator = false;
+                        }
                     }
                 }
 
@@ -8575,6 +8593,12 @@ void renderContentBlockBounds(
             if (columnIndex > totalColumns) {
                 totalColumns = columnIndex;
             }
+
+            hasTitle |= foundRowSeparator || foundColumnSeparator;
+            titleRow |= foundRowSeparator;
+            titleColumn |= foundColumnSeparator;
+
+            ++rowIndex;
         }
 
         uint32_t i = 0;
@@ -8602,7 +8626,9 @@ void renderContentBlockBounds(
         bool drawAdjusted = false;
 
         if (tableWidth > targetWidth) {
+            #ifdef DEBUG_CB_TABLES
             cout << "\nDEBUG: Adjusting the table dimensions";
+            #endif
             float totalAvgWidth = 0.0f;
 
             for (int i=0; i<totalColumns; ++i) {
@@ -8627,7 +8653,21 @@ void renderContentBlockBounds(
             drawAdjusted = true;
         }
 
+        #ifdef DEBUG_CB_TABLES
         cout << "\nDEBUG: Starting table rendering..." << currentBoundHeight;
+
+        if (hasTitle) {
+            cout << "\nDEBUG: Found title";
+
+            if (titleColumn && titleRow) {
+                cout << " row and column.";
+            } else if (titleRow) {
+                cout << " row.";
+            } else if (titleColumn) {
+                cout << " column.";
+            }
+        }
+        #endif
 
         const uint8_t fontSize = getCBFontSize(ContentBlockType::TableRow);
         const uint32_t lineColor = darkTheme ? WHITE_INDEX : BLACK_INDEX;
@@ -8636,7 +8676,13 @@ void renderContentBlockBounds(
         float x = contentLeft;
         float y = currentBoundY;
 
-        addLine(x, y, x + tableWidth + margins, y, lineColor, lv);
+        if (hasTitle && titleColumn) {
+            addLine(x, y, x + tableWidth + margins - 2 * TABLE_CELL_PADDING - TABLE_LINE_THICKNESS, y, lineColor, lv);
+        } else {
+            addLine(x, y, x + tableWidth + margins, y, lineColor, lv);
+        }
+
+        rowIndex = 0;
 
         for (vector<TableCellInfo> row : table) {
             x = contentLeft;
@@ -8644,14 +8690,34 @@ void renderContentBlockBounds(
             float rowHeight = 0.0f;
 
             for (TableCellInfo column : row) {
+                if (colIndex == 1 && hasTitle && titleColumn) {
+                    ++colIndex;
+                    continue;
+                }
+
                 x += TABLE_CELL_PADDING + TABLE_LINE_THICKNESS;
 
-                RopeRenderResult rrr = appendTextVertices(
-                    x, y, column.text, CHARACTER_REGULAR, lineColor, fontSize, textVertices
-                );
+                RopeRenderResult rrr;
 
-                if (rrr.height > rowHeight) {
-                    rowHeight = rrr.height;
+                if (!column.text.empty()) {
+                    if (
+                        hasTitle && (
+                            (rowIndex == 0 && titleRow)
+                            || (colIndex == 0 && titleColumn)
+                        )
+                    ) {
+                        rrr = appendTextVertices(
+                            x, y, column.text, CHARACTER_BOLD, lineColor, fontSize, textVertices
+                        );
+                    } else {
+                        rrr = appendTextVertices(
+                            x, y, column.text, CHARACTER_REGULAR, lineColor, fontSize, textVertices
+                        );
+                    }
+
+                    if (rrr.height > rowHeight) {
+                        rowHeight = rrr.height;
+                    }
                 }
 
                 x += (drawAdjusted ? avgColWidths[colIndex] : maxColWidths[colIndex])
@@ -8663,18 +8729,33 @@ void renderContentBlockBounds(
             y += rowHeight + TABLE_LINE_THICKNESS;
             tableHeight += rowHeight + TABLE_LINE_THICKNESS;
 
-            addLine(contentLeft, y, contentLeft + tableWidth + margins, y, lineColor, lv);
+
+            if (hasTitle && titleColumn) {
+                addLine(contentLeft, y, contentLeft + tableWidth + margins - 2 * TABLE_CELL_PADDING - TABLE_LINE_THICKNESS, y, lineColor, lv);
+            } else {
+                addLine(contentLeft, y, contentLeft + tableWidth + margins, y, lineColor, lv);
+            }
+            ++rowIndex;
         }
 
         x = contentLeft;
         y = currentBoundY;
         const float y2 = y + tableHeight;
 
+        uint32_t colIndex = 0;
+
         for (int i=0; i<totalColumns; ++i) {
+            if (colIndex == 1 && hasTitle && titleColumn) {
+                ++colIndex;
+                continue;
+            }
+
             addLine(x, y, x, y2, lineColor, lv);
 
             x += (drawAdjusted ? avgColWidths[i] : maxColWidths[i])
                 + TABLE_CELL_PADDING * 2 + TABLE_LINE_THICKNESS;
+
+            ++colIndex;
         }
 
         addLine(x, y, x, y2, lineColor, lv);
@@ -9012,26 +9093,40 @@ inline bool renderContentBlock(
                     uint32_t rows = 0;
 
                     for (MarkdownFragment frag: md.fragments) {
-                        string text = cb->rope->substring(frag.text);
+                        string text;
+                        bool isSeparator = false;
+                        float width = 0.0f;
+                        float _height = 0.0f;
+                        uint32_t _rows = 0;
 
-                        RopeRenderResult rrr = getTextDimensions(
-                            text,
-                            contentLeft,
-                            0.0f,
-                            CHARACTER_REGULAR,
-                            getCBFontSize(cb->type),
-                            contentLeft,
-                            numeric_limits<float>::infinity()
-                        );
+                        if (frag.fragType != MarkdownFragmentType::Separator) {
+                            text = cb->rope->substring(frag.text);
 
-                        row.push_back({ text, rrr.width });
+                            RopeRenderResult rrr = getTextDimensions(
+                                text,
+                                contentLeft,
+                                0.0f,
+                                CHARACTER_REGULAR,
+                                getCBFontSize(cb->type),
+                                contentLeft,
+                                numeric_limits<float>::infinity()
+                            );
 
-                        if (rrr.height > height) {
-                            height += rrr.height;
+                            width = rrr.width;
+                            _height = rrr.height;
+                            _rows = rrr.rows;
+                        } else {
+                            isSeparator = true;
                         }
 
-                        if (rrr.rows > rows) {
-                            rows = rrr.rows;
+                        row.push_back({ text, width, isSeparator });
+
+                        if (_height > height) {
+                            height += _height;
+                        }
+
+                        if (_rows > rows) {
+                            rows = _rows;
                         }
                     }
 
