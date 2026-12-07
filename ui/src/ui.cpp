@@ -197,7 +197,7 @@ Explorer explorer = {
 };
 
 GlobalRenderInfo grInfo;
-MouseEventInfo gmei;
+MouseEventInfo cbmei;
 MouseEventInfo uiMouseEvents;
 Tooltip tooltip = { 0 };
 CBImageLoader cbImageLoader = { 0 };
@@ -820,11 +820,11 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
             mouseDownX = mouseX;
             mouseDownY = mouseY;
 
-            if (updateMouseDownEvents(mouseX, mouseY, gmei)) { REDRAW_CB(); }
+            if (updateMouseDownEvents(mouseX, mouseY, cbmei)) { REDRAW_CB(); }
             if (updateMouseDownEvents(mouseX, mouseY, uiMouseEvents)) { rerenderUI = true; }
 
-            if (gmei.mouseDown) {
-                Bounds b = gmei.clickBounds;
+            if (cbmei.mouseDown) {
+                Bounds b = cbmei.clickBounds;
 
                 if (b.type == BoundSourceType::Link && ctrlKeyDown) {
                     ContentTab tab = tabs[b.source.cb.tabIndex];
@@ -1070,7 +1070,7 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
             explorer.lineMouseDown = false;
             EXPLORER.scrollData->mouseDown = false;
 
-            gmei.mouseDown = false;
+            cbmei.mouseDown = false;
             uiMouseEvents.mouseDown = false;
 
             if (ignoreMouse1Up) {
@@ -1286,11 +1286,11 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
 
     CursorShape cShape = CursorShape::Default;
 
-    if (updateMouseHoverEvents(xpos, ypos, gmei)) { REDRAW_CB(); }
+    if (updateMouseHoverEvents(xpos, ypos, cbmei)) { REDRAW_CB(); }
     if (updateMouseHoverEvents(xpos, ypos, uiMouseEvents)) { rerenderUI = true; }
 
-    if (gmei.hover) {
-        Bounds b = gmei.hoverBounds;
+    if (cbmei.hover) {
+        Bounds b = cbmei.hoverBounds;
 
         if (b.type == BoundSourceType::Link && !tooltip.show) {
             ContentTab tab = tabs[b.source.cb.tabIndex];
@@ -2453,8 +2453,8 @@ void setupUI(bool isDarkTheme, Arena& arena, uint8_t* pngData) {
     grInfo.image.numVertices = 64;
     grInfo.image.bufferSize = 1024;
 
-    gmei.hover = false;
-    gmei.mouseDown = false;
+    cbmei.hover = false;
+    cbmei.mouseDown = false;
     uiMouseEvents.hover = false;
     uiMouseEvents.mouseDown = false;
 
@@ -7362,7 +7362,7 @@ void renderElement(
                 rva.reserve(grInfo.rect.numVertices);
                 cbImageLoader.renderQueue.clear();
                 vector<Bounds> temp;
-                std::swap(gmei.bounds, temp);
+                std::swap(cbmei.bounds, temp);
 
                 addRectangle(0, 0, 0, 0, 0, 0, rva);
                 appendCharVertices(0, 0, CHAR_EMPTY, 0, iconVertices);
@@ -9074,7 +9074,7 @@ inline bool renderContentBlock(
                             textVertices
                         );
 
-                        gmei.bounds.push_back(Bounds {
+                        cbmei.bounds.push_back(Bounds {
                             x, y, x + r.width, y + r.height, 0,
                             BoundSourceType::Link, true, true,
                             { .cb = { .tabIndex = activeTabIndex, .index = index } },
