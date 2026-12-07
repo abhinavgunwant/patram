@@ -939,6 +939,7 @@ struct CBImageLoader {
 void defaultKeyCallback(UIElement*, int, int, int);
 
 void cbKeyCallback(int, int, int);
+void cbMouseDownCallback(ContentTab* tab, float mouseX, float mouseY, Vec2 res);
 void textInputKeyCallback(UIElement*, int, int, int);
 void textInputMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void textInputMouseDragCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);

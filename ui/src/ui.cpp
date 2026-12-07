@@ -845,6 +845,27 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                     }
 
                     return;
+                } else if (b.type == BoundSourceType::ContentBlock) {
+                    if (
+                        tabs.empty()
+                        || b.source.cb.tabIndex != activeTabIndex
+                        || b.source.cb.index >= tabs[activeTabIndex].contentBlocks.size()
+                    ) {
+                        return;
+                    }
+
+                    REDRAW_CB();
+
+                    CONTENT_CONTAINER.active = true;
+                    activeElement = &CONTENT_CONTAINER;
+
+                    ContentTab* tab = &tabs[activeTabIndex];
+
+                    tab->activeCBIndex = b.source.cb.index;
+                    tab->cursorCBIndex = b.source.cb.index;
+
+                    cbMouseDownCallback(tab, mouseX, mouseY, resolution);
+                    return;
                 }
             }
 
@@ -1032,13 +1053,6 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                 elem->active = true;
 
                 switch (activeElement->type) {
-                    case UIElementType::ContentContainer:
-                        if (!tabs.empty()) {
-                            contentBlockMouseDownCallback(elem, mouseX, mouseY, resolution);
-                        } else {
-                            activeElement = prevActiveElement;
-                        }
-                        break;
                     case UIElementType::ScrollArea:
                         scrollAreaMouseDownCallback(elem, mouseX, mouseY, resolution);
                         break;
@@ -4444,8 +4458,7 @@ Command* replaceSelectedText(UIElement* elem, Command* oldCommand) {
     return newCommand;
 }
 
-// NOTE: might not need this since the active content block calculation is done
-// with the highlighted content box.
+// TODO: delete this!
 void activateCBFromScreenCoords(float mouseX, float mouseY) {
     if (tabs.empty()) { return; }
 
@@ -9235,6 +9248,12 @@ inline bool renderContentBlock(
             cb->height = height;
             cb->rows = rows;
         }
+
+        cbmei.bounds.push_back(Bounds {
+            contentLeft, top, contentRight, top + cb->height, 0,
+            BoundSourceType::ContentBlock, true, true,
+            { .cb = { .tabIndex = activeTabIndex, .index = index } },
+        });
     } else {
         if (cb->type == ContentBlockType::Link) {
             addRectangle(0, 0, 0, 0, 0, 0, rva);
@@ -9525,7 +9544,7 @@ void renderCBTextSelection(ContentTab* tab) {
     glDrawArrays(GL_TRIANGLES, 0, tab->selVertexCount/2);
 }
 
-void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res) {
+void cbMouseDownCallback(ContentTab* tab, float mouseX, float mouseY, Vec2 res) {
     #ifdef DEBUG_CONTENT_BLOCKS
         cout << "\nDEBUG: Mouse down on content block!";
     #endif
@@ -9535,8 +9554,6 @@ void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, 
     CONTENT_CONTAINER.active = true;
     activeElement = &CONTENT_CONTAINER;
 
-    activateCBFromScreenCoords(mouseX, mouseY);
-
     SelectionData sd = getCBTextCursorFromScreenCoords(mouseX, mouseY, res);
 
     #ifdef DEBUG_TEXT_SELECTION
@@ -9544,8 +9561,6 @@ void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, 
             << " cursorPosition: " << sd.cursorPosition << ", row: " << sd.row
             << ", col: " << sd.col << ", cursorCBIndex: " << sd.cursorCBIndex;
     #endif
-
-    ContentTab* tab = &tabs[activeTabIndex];
 
     tab->updateCursorX = true;
 
