@@ -1326,63 +1326,41 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                     url + " (Ctrl + click)"
                 );
             }
+
+            return;
+        } else if (b.type == BoundSourceType::ContentBlock) {
+            ContentTab* tab = &tabs[b.source.cb.tabIndex];
+
+            if (b.source.cb.index == 0) {
+                return;
+            }
+
+            bool oldShow = highlightedContentBlock.show;
+            uint32_t oldIndex = highlightedContentBlock.cbIndex;
+
+            // TODO: Make sure the cursor is not over a scrollbar.
+            highlightedContentBlock.show = true;
+            highlightedContentBlock.left = contentLeft;
+            highlightedContentBlock.top = b.y1;
+            highlightedContentBlock.bottom = b.y2;
+            highlightedContentBlock.right = contentRight;
+            highlightedContentBlock.cbIndex = b.source.cb.index;
+            tab->activeCBIndex = b.source.cb.index;
+
+            if (oldShow == false || oldIndex != highlightedContentBlock.cbIndex) {
+                REDRAW_CB();
+            }
+
+            return;
         }
     } else {
         hideTooltip();
     }
 
+    highlightedContentBlock.show = false;
+
     if (!highlightedContentBlock.mouseDown && !tabs.empty()) {
         ContentTab* tab = CURRENT_TAB;
-
-        float top;
-        uint32_t oldIndex = highlightedContentBlock.cbIndex;
-        bool oldShow = highlightedContentBlock.show;
-        highlightedContentBlock.show = false;
-
-        for (
-            auto itr = tab->contentBlocks.begin();
-            itr != tab->contentBlocks.end();
-            ++itr
-        ) {
-            top = (*itr).top - tab->scrollOffsetY;
-
-            if (ypos > top && ypos < top + (*itr).height) {
-                if (mouseX > contentLeft) {
-                    cShape = CursorShape::Text;
-                } else if (mouseX > contentLeft - CONTENT_BLOCK_DRAGTAB_WIDTH) {
-                    cShape = CursorShape::Move;
-                }
-
-                if ((*itr).type == ContentBlockType::Title) {
-                    highlightedContentBlock.show = false;
-                    break;
-                }
-
-                // TODO: Make sure the cursor is not over a scrollbar.
-                highlightedContentBlock.show = true;
-                highlightedContentBlock.left = contentLeft;
-                highlightedContentBlock.top = top;
-                highlightedContentBlock.bottom = top + (*itr).height - ((glyphDescender < 0) ? glyphDescender : 0);
-                highlightedContentBlock.right = contentRight;
-                uint32_t i = std::distance(tab->contentBlocks.begin(), itr);
-                highlightedContentBlock.cbIndex = i;
-                tab->activeCBIndex = i;
-                break;
-            }
-
-            // TODO: remove this when 1 is completed
-            if (top > windowHeight) {
-                break;
-            }
-        }
-
-        if (
-            oldShow != highlightedContentBlock.show
-            || highlightedContentBlock.show
-            && oldIndex != highlightedContentBlock.cbIndex
-        ) {
-            REDRAW_CB();
-        }
 
         if (tab->cbTextMouseDown) {
             SelectionData sd = getCBTextCursorFromScreenCoords(mouseX, mouseY, resolution);
