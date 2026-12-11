@@ -144,7 +144,7 @@ float contentRight = 530.0f;
 
 HighlightedContentBlock highlightedContentBlock = { 0 };
 
-ContentBlockMoveMarker cbMove = { 0, 0, 0, false, true };
+ContentBlockMoveMarker cbMove = { 0, false };
 
 vector<ContentTab> tabs;
 TabsDisplay tabsDisplay;
@@ -826,46 +826,61 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
             if (cbmei.mouseDown) {
                 Bounds b = cbmei.clickBounds;
 
-                if (b.type == BoundSourceType::Link && ctrlKeyDown) {
-                    ContentTab tab = tabs[b.source.cb.tabIndex];
-                    ContentBlock cb = tab.contentBlocks[b.source.cb.index];
-                    MarkdownParser mp(cb.rope);
-                    Markdown md = mp.parse();
+                switch (b.type) {
+                    case BoundSourceType::Link:
+                        if (ctrlKeyDown) {
+                            ContentTab tab = tabs[b.source.cb.tabIndex];
+                            ContentBlock cb = tab.contentBlocks[b.source.cb.index];
+                            MarkdownParser mp(cb.rope);
+                            Markdown md = mp.parse();
 
-                    if (
-                        (ContentBlockType)md.cbType == ContentBlockType::Link && !md.fragments.empty()
-                        && md.fragments[0].fragType == MarkdownFragmentType::Link
-                    ) {
-                        string url = cb.rope->substring(md.fragments[0].imgOrLink.url);
-                        info("Opening URL");
+                            if (
+                                (ContentBlockType)md.cbType == ContentBlockType::Link && !md.fragments.empty()
+                                && md.fragments[0].fragType == MarkdownFragmentType::Link
+                            ) {
+                                string url = cb.rope->substring(md.fragments[0].imgOrLink.url);
+                                info("Opening URL");
 
-                        if (!openLink(url)) {
-                            error("Could not open the URL since this is not a web URL!");
+                                if (!openLink(url)) {
+                                    error("Could not open the URL since this is not a web URL!");
+                                }
+                            }
+                            return;
                         }
-                    }
+                        break;
 
-                    return;
-                } else if (b.type == BoundSourceType::ContentBlock) {
-                    if (
-                        tabs.empty()
-                        || b.source.cb.tabIndex != activeTabIndex
-                        || b.source.cb.index >= tabs[activeTabIndex].contentBlocks.size()
-                    ) {
+                    case BoundSourceType::ContentBlockMove:
+                        highlightedContentBlock.show = true;
+                        highlightedContentBlock.mouseDown = true;
+                        highlightedContentBlock.cbIndex = b.source.cb.index;
+                        // Note: passthrough to below case is intended
+                    case BoundSourceType::ContentBlock: {
+                        if (
+                            tabs.empty()
+                            || b.source.cb.tabIndex != activeTabIndex
+                            || b.source.cb.index >= tabs[activeTabIndex].contentBlocks.size()
+                        ) {
+                            highlightedContentBlock.show = false;
+                            highlightedContentBlock.mouseDown = false;
+                            highlightedContentBlock.cbIndex = 0;
+                            return;
+                        }
+
+                        REDRAW_CB();
+
+                        CONTENT_CONTAINER.active = true;
+                        activeElement = &CONTENT_CONTAINER;
+
+                        if (!highlightedContentBlock.mouseDown) {
+                            ContentTab* tab = &tabs[activeTabIndex];
+
+                            tab->activeCBIndex = b.source.cb.index;
+                            tab->cursorCBIndex = b.source.cb.index;
+
+                            cbMouseDownCallback(tab, mouseX, mouseY, resolution);
+                        }
                         return;
                     }
-
-                    REDRAW_CB();
-
-                    CONTENT_CONTAINER.active = true;
-                    activeElement = &CONTENT_CONTAINER;
-
-                    ContentTab* tab = &tabs[activeTabIndex];
-
-                    tab->activeCBIndex = b.source.cb.index;
-                    tab->cursorCBIndex = b.source.cb.index;
-
-                    cbMouseDownCallback(tab, mouseX, mouseY, resolution);
-                    return;
                 }
             }
 
@@ -1013,24 +1028,6 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                 }
             }
 
-            if (highlightedContentBlock.show && !tabs.empty()) {
-                if (
-                    mouseX >= highlightedContentBlock.left - 20.0f
-                    && mouseX <= highlightedContentBlock.left
-                    && mouseY >= highlightedContentBlock.top
-                    && mouseY <= highlightedContentBlock.bottom
-                    && highlightedContentBlock.cbIndex < tabs[activeTabIndex].contentBlocks.size()
-                ) {
-                    tabs[activeTabIndex].contentBlocks[highlightedContentBlock.cbIndex].flags |= CONTENT_BLOCK_DRAGGING;
-                    highlightedContentBlock.mouseDown = true;
-                    return;
-                } else {
-                    tabs[activeTabIndex].contentBlocks[highlightedContentBlock.cbIndex].flags &= ~(CONTENT_BLOCK_DRAGGING);
-                    highlightedContentBlock.mouseDown = false;
-                    cbMove.targetIndex = 0;
-                }
-            }
-
             if (explorer.lineHover) {
                 explorer.lineMouseDown = true;
                 return;
@@ -1110,10 +1107,11 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                     ""
                 });
 
-                tabs[activeTabIndex].contentBlocks[highlightedContentBlock.cbIndex].flags &= ~(CONTENT_BLOCK_DRAGGING);
                 REDRAW_CB();
 
+                highlightedContentBlock.show = false;
                 highlightedContentBlock.mouseDown = false;
+
                 hideCBMoveMarker();
                 return;
             }
@@ -1306,58 +1304,95 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
     if (cbmei.hover) {
         Bounds b = cbmei.hoverBounds;
 
-        if (b.type == BoundSourceType::Link && !tooltip.show) {
-            ContentTab tab = tabs[b.source.cb.tabIndex];
-            ContentBlock cb = tab.contentBlocks[b.source.cb.index];
-            MarkdownParser mp(cb.rope);
-            Markdown md = mp.parse();
+        switch (b.type) {
+            case BoundSourceType::Link:
+                if (!tooltip.show) {
+                    ContentTab tab = tabs[b.source.cb.tabIndex];
+                    ContentBlock cb = tab.contentBlocks[b.source.cb.index];
+                    MarkdownParser mp(cb.rope);
+                    Markdown md = mp.parse();
 
-            if (
-                (ContentBlockType)md.cbType == ContentBlockType::Link && !md.fragments.empty()
-                && md.fragments[0].fragType == MarkdownFragmentType::Link
-            ) {
-                string url = cb.rope->substring(md.fragments[0].imgOrLink.url);
-                cout << "\nDEBUG: Showing tooltip!";
-                showTooltip(
-                    b.x1, b.y1,
-                    b.x2, b.y2,
-                    TooltipDirection::Top,
-                    true,
-                    url + " (Ctrl + click)"
-                );
-            }
+                    if (
+                        (ContentBlockType)md.cbType == ContentBlockType::Link && !md.fragments.empty()
+                        && md.fragments[0].fragType == MarkdownFragmentType::Link
+                    ) {
+                        string url = cb.rope->substring(md.fragments[0].imgOrLink.url);
+                        cout << "\nDEBUG: Showing tooltip!";
+                        showTooltip(
+                            b.x1, b.y1,
+                            b.x2, b.y2,
+                            TooltipDirection::Top,
+                            true,
+                            url + " (Ctrl + click)"
+                        );
+                    }
+                    return;
+                }
+                break;
 
-            return;
-        } else if (b.type == BoundSourceType::ContentBlock) {
-            ContentTab* tab = &tabs[b.source.cb.tabIndex];
+            case BoundSourceType::ContentBlockMove:
+                cShape = CursorShape::Move;
+                // Note: passthrough to below case is intended
+            case BoundSourceType::ContentBlock: {
+                ContentTab* tab = &tabs[b.source.cb.tabIndex];
 
-            if (b.source.cb.index == 0) {
+                if (b.source.cb.index == 0 || tabs.empty()) {
+                    return;
+                }
+
+                if (highlightedContentBlock.mouseDown) {
+                    cbMove.targetIndex = b.source.cb.index + 1;
+                    cbMove.show = true;
+
+                    if (mouseY > resolution.y - 50.0f) {
+                        float newScrollOffset = (50.0f - resolution.y + mouseY)/10 + tab->scrollOffsetY;
+
+                        if (newScrollOffset > tab->maxHeight - resolution.y) {
+                            tab->scrollOffsetY = tab->maxHeight - resolution.y + 50.0f;
+                        } else {
+                            tab->scrollOffsetY = newScrollOffset;
+                        }
+                        REDRAW_CB();
+                    } else if (mouseY < 114.0f) {
+                        float newScrollOffset = tab->scrollOffsetY - (114.0f - mouseY)/10;
+
+                        if (newScrollOffset < 0) {
+                            tab->scrollOffsetY = 0;
+                        } else {
+                            tab->scrollOffsetY = newScrollOffset;
+                        }
+                        REDRAW_CB();
+                    }
+                } else {
+                    bool oldShow = highlightedContentBlock.show;
+                    uint32_t oldIndex = highlightedContentBlock.cbIndex;
+
+                    // TODO: Make sure the cursor is not over a scrollbar.
+                    highlightedContentBlock.show = true;
+                    highlightedContentBlock.cbIndex = b.source.cb.index;
+                    tab->activeCBIndex = b.source.cb.index;
+
+                    if (oldShow == false || oldIndex != highlightedContentBlock.cbIndex) {
+                        REDRAW_CB();
+                    }
+                }
+
+                if (cShape != CursorShape::Move) {
+                    cShape = CursorShape::Text;
+                }
+
+                updateCursorShape(cShape);
+
                 return;
             }
-
-            bool oldShow = highlightedContentBlock.show;
-            uint32_t oldIndex = highlightedContentBlock.cbIndex;
-
-            // TODO: Make sure the cursor is not over a scrollbar.
-            highlightedContentBlock.show = true;
-            highlightedContentBlock.left = contentLeft;
-            highlightedContentBlock.top = b.y1;
-            highlightedContentBlock.bottom = b.y2;
-            highlightedContentBlock.right = contentRight;
-            highlightedContentBlock.cbIndex = b.source.cb.index;
-            tab->activeCBIndex = b.source.cb.index;
-
-            if (oldShow == false || oldIndex != highlightedContentBlock.cbIndex) {
-                REDRAW_CB();
-            }
-
-            return;
         }
     } else {
         hideTooltip();
     }
 
-    highlightedContentBlock.show = false;
+    if (!highlightedContentBlock.mouseDown) {
+        highlightedContentBlock.show = false;
+    }
 
     if (!highlightedContentBlock.mouseDown && !tabs.empty()) {
         ContentTab* tab = CURRENT_TAB;
@@ -1480,7 +1515,6 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                 }
 
                 cbMove.show = true;
-                cbMove.updated = true;
                 break;
             }
         }
@@ -2407,6 +2441,8 @@ void setupUBO() {
         CONTENT_HIGHLIGHT_BG_DARK,
         CONTENT_HIGHLIGHT_DRAG,
         CONTENT_HIGHLIGHT_DRAG_DARK,
+        CONTENT_MOVE_COLOR,
+        CONTENT_MOVE_COLOR_DARK,
     };
 
     CommonUniforms c = { resolution, darkTheme };
@@ -7411,6 +7447,8 @@ void renderElement(
                             currentBoundType = ContentBlockType::None;
                         }
                     }
+
+                    renderCBMoveMarker(rva);
                 }
 
                 if (renderContentBlock(
@@ -7481,8 +7519,6 @@ void renderElement(
             }
 
             tab->visibleCBLength = i - tab->firstVisibleCBIndex + 1;
-
-            renderCBMoveMarker();
 
             if (tab->redrawCursor) {
                 SelectionData sd = getCBTextCursor(resolution);
@@ -9228,7 +9264,15 @@ inline bool renderContentBlock(
         }
 
         cbmei.bounds.push_back(Bounds {
-            contentLeft, top, contentRight, top + cb->height, 0,
+            contentLeft - CONTENT_BLOCK_DRAGTAB_WIDTH, top,
+            contentLeft, top + cb->height, 0,
+            BoundSourceType::ContentBlockMove, true, true,
+            { .cb = { .tabIndex = activeTabIndex, .index = index } },
+        });
+
+        cbmei.bounds.push_back(Bounds {
+            contentLeft - CONTENT_BLOCK_DRAGTAB_WIDTH, top,
+            contentRight, top + cb->height, 0,
             BoundSourceType::ContentBlock, true, true,
             { .cb = { .tabIndex = activeTabIndex, .index = index } },
         });
@@ -9252,32 +9296,39 @@ inline bool renderContentBlock(
 }
 
 void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv) {
-    if (!highlightedContentBlock.show) { return; }
+    ContentTab* tab = CURRENT_TAB;
 
-    float height = highlightedContentBlock.bottom - highlightedContentBlock.top;
+    if (
+        !highlightedContentBlock.show
+        || highlightedContentBlock.cbIndex >= tab->contentBlocks.size()
+    ) {
+        return;
+    }
+
+    ContentBlock cb = tab->contentBlocks[highlightedContentBlock.cbIndex];
+
     float iconHeight = LINE_HEIGHT(16);
-    float y = highlightedContentBlock.top;
 
     addRectangle(
-        highlightedContentBlock.left - CONTENT_BLOCK_DRAGTAB_WIDTH, y,
-        highlightedContentBlock.right - highlightedContentBlock.left + CONTENT_BLOCK_DRAGTAB_WIDTH,
-        height,
+        contentLeft - CONTENT_BLOCK_DRAGTAB_WIDTH, cb.top - tab->scrollOffsetY,
+        contentRight - contentLeft + CONTENT_BLOCK_DRAGTAB_WIDTH,
+        cb.height,
         darkTheme ? CONTENT_HIGHLIGHT_BG_DARK_INDEX : CONTENT_HIGHLIGHT_BG_INDEX,
         0, rv
     );
 
     addRectangle(
-        highlightedContentBlock.left - CONTENT_BLOCK_DRAGTAB_WIDTH,
-        y,
+        contentLeft - CONTENT_BLOCK_DRAGTAB_WIDTH,
+        cb.top - tab->scrollOffsetY,
         CONTENT_BLOCK_DRAGTAB_WIDTH,
-        height,
+        cb.height,
         darkTheme ? CONTENT_HIGHLIGHT_DRAG_DARK_INDEX : CONTENT_HIGHLIGHT_DRAG_INDEX,
         3, rv
     );
 
     appendCharVertices(
-        highlightedContentBlock.left - CONTENT_BLOCK_DRAGTAB_WIDTH * 0.5,
-        y + height * 0.5 - iconHeight,
+        contentLeft - CONTENT_BLOCK_DRAGTAB_WIDTH * 0.5,
+        cb.top + cb.height * 0.5 - iconHeight - tab->scrollOffsetY,
         icons[ICON_MORE_VERTICAL],
         darkTheme ? WHITE_INDEX : BLACK_INDEX,
         iconVerts
@@ -9596,65 +9647,30 @@ void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Ve
     }
 }
 
-void renderCBMoveMarker() {
-    #define GET_TOP(block) block->top - 1.5f - CONTENT_CONTAINER.scrollData->yOffset
+void renderCBMoveMarker(vector<RectVertex>& rv) {
+    #define GET_TOP(block) block->top - 1.5f - tab->scrollOffsetY
 
-    if (
-        highlightedContentBlock.mouseDown
-        && cbMove.show
-    ) {
-        if (cbMove.updated) {
-            ContentTab* tab = &tabs[activeTabIndex];
+    if (highlightedContentBlock.mouseDown && cbMove.show) {
+        float top;
+        ContentTab* tab = CURRENT_TAB;
 
-            float top;
+        if (cbMove.targetIndex == 0 || cbMove.targetIndex >= tab->contentBlocks.size()) {
+            uint32_t index = tab->contentBlocks.size() - 1;
+            ContentBlock* last = &tab->contentBlocks[index];
 
-            if (cbMove.targetIndex == 0) {
-                uint32_t index = tab->contentBlocks.size() - 1;
-                ContentBlock* last = &tab->contentBlocks[index];
-
-                top = GET_TOP(last) + last->height;
-            } else {
-                ContentBlock* last;
-
-                if (cbMove.targetIndex < tab->contentBlocks.size()) {
-                    ContentBlock* block = &tab->contentBlocks[cbMove.targetIndex];
-                    top = GET_TOP(block);
-                } else {
-                    ContentBlock* block = &tab->contentBlocks[cbMove.targetIndex - 1];
-                    top = GET_TOP(block) + block->height;
-                }
-            }
-
-            float bottom = top + 3.0f;
-
-            float vertices[] = {
-                contentRight, top,
-                contentRight, bottom,
-                contentLeft, top,
-                contentLeft, bottom,
-            };
-
-            if (cbMove.vao) {
-                glBindVertexArray(cbMove.vao);
-                glBindBuffer(GL_ARRAY_BUFFER, cbMove.vbo);
-                glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-
-                glBindVertexArray(0);
-                glBindBuffer(GL_ARRAY_BUFFER, 0);
-            } else {
-                if (cbMove.vbo) {
-                    glDeleteBuffers(1, &cbMove.vbo);
-                    cbMove.vbo = 0;
-                }
-
-                SETUP_BUFFERS(cbMove.vao, cbMove.vbo, vertices);
-            }
-
-            cbMove.updated = false;
+            top = GET_TOP(last) + last->height;
+        } else {
+            ContentBlock* block = &tab->contentBlocks[cbMove.targetIndex - 1];
+            top = GET_TOP(block) + block->height;
         }
 
-        Color color = RED;
-        DRAW_RECT(cbMove.vao, color);
+        addRectangle(
+            contentLeft, top,
+            contentRight - contentLeft, 3.0f,
+            darkTheme ? CONTENT_MOVE_COLOR_DARK_INDEX : CONTENT_MOVE_COLOR_INDEX,
+            1.5f,
+            rv
+        );
     }
 
     #undef GET_TOP
@@ -10140,13 +10156,8 @@ void removeOldCBImages(std::stop_token stopToken) {
 }
 
 void hideCBMoveMarker() {
-    cbMove.show = false;
-    glDeleteVertexArrays(1, &cbMove.vao);
-    glDeleteBuffers(1, &cbMove.vbo);
-
-    cbMove.vao = 0;
-    cbMove.vbo = 0;
     cbMove.targetIndex = 0;
+    cbMove.show = false;
 }
 
 inline void updateCBTypeForBounds(

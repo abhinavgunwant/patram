@@ -39,7 +39,8 @@
 #define TOOLTIP_ARROW_WIDTH         4.0f
 #define TOOLTIP_DELAY_TIME          0.4f
 
-#define CONTENT_BLOCK_VISIBLE       0b00000001
+// TOOD: remove these:
+#define CONTENT_BLOCK_VISIBLE       0b00000001 // This is always set
 #define CONTENT_BLOCK_REDRAW        0b00000010 // This has been moved to CBTextRenderInfo.redraw
 #define CONTENT_BLOCK_DRAGGING      0b00000100 // This is being set but not used
 #define CONTENT_BLOCK_EDITING       0b00001000 // This is never set or used.
@@ -81,6 +82,7 @@
 
 #define CONTENT_HIGHLIGHT_BG        Color { 0.85f, 0.85f, 0.85f, 1.0 }
 #define CONTENT_HIGHLIGHT_DRAG      Color { 0.75f, 0.75f, 0.75f, 1.0 }
+#define CONTENT_MOVE_COLOR          Color { 1.0, 0.0, 0.0, 1.0 }
 
 #define LIGHT_TEXT_COLOR            Color { 0.5f, 0.5f, 0.5f, 1.0 }
 #define CODE_COLOR                  Color { 0.9f, 0.9f, 0.9f, 1.0 }
@@ -114,6 +116,7 @@
 
 #define CONTENT_HIGHLIGHT_BG_DARK   Color { 0.22f, 0.2f, 0.2f, 1.0 }
 #define CONTENT_HIGHLIGHT_DRAG_DARK Color { 0.32f, 0.3f, 0.3f, 1.0 }
+#define CONTENT_MOVE_COLOR_DARK     Color { 1.0, 0.0, 0.0, 1.0 }
 
 #define LIGHT_TEXT_COLOR_DARK       Color { 0.6f, 0.6f, 0.6f, 1.0 }
 #define CODE_COLOR_DARK             Color { 0.1f, 0.1f, 0.1f, 1.0 }
@@ -156,6 +159,8 @@
 #define CONTENT_HIGHLIGHT_BG_DARK_INDEX     33
 #define CONTENT_HIGHLIGHT_DRAG_INDEX        34
 #define CONTENT_HIGHLIGHT_DRAG_DARK_INDEX   35
+#define CONTENT_MOVE_COLOR_INDEX            36
+#define CONTENT_MOVE_COLOR_DARK_INDEX       37
 
 #define EXPLORER_CONTEXT_MENU_PADDING               4
 
@@ -301,6 +306,7 @@ enum class BoundSourceType : uint8_t {
     None,
     Button,
     ContentBlock,
+    ContentBlockMove,
     Tab,
     TabClose,
     Link,
@@ -748,20 +754,12 @@ struct HighlightedContentBlock {
     bool updated;
     bool mouseDown;
     bool showContentMenu;
-
-    float top;
-    float left;
-    float bottom;
-    float right;
 };
 
 struct ContentBlockMoveMarker {
     uint32_t targetIndex;
-    uint32_t vao;
-    uint32_t vbo;
 
     bool show;
-    bool updated;
 };
 
 struct ContentBlockBounds {
@@ -1044,7 +1042,7 @@ inline void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<Re
 void renderCBTextSelection(ContentTab* tab);
 void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
-void renderCBMoveMarker();
+void renderCBMoveMarker(vector<RectVertex>& rv);
 uint16_t addCBImage(string location, uint16_t id = 0);
 void loadCBImages();
 CBImageRenderQueueResult queueImageForRender(float x, float y, uint32_t imageID);
