@@ -6066,12 +6066,24 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
         return;
     }
 
+    if (
+        cbMove.targetIndex > 1
+        && cbMove.targetIndex < tab->contentBlocks.size()
+    ) {
+        if (cbMove.targetIndex == oldIndex && newIndex < oldIndex) {
+            tab->cursorCBIndex = cbMove.targetIndex - 1;
+        } else {
+            tab->cursorCBIndex = cbMove.targetIndex;
+        }
+    }
+
     if (abs(static_cast<int64_t>(newIndex) - static_cast<int64_t>(oldIndex)) == 1) {
         if (oldIndex == cbLength) { return; }
 
         ContentBlock temp = tab->contentBlocks[newIndex];
         tab->contentBlocks[newIndex] = tab->contentBlocks[oldIndex];
         tab->contentBlocks[oldIndex] = temp;
+        tab->cursorPosition = tab->contentBlocks[tab->cursorCBIndex].rope->length();
 
         #ifdef DEBUG_CONTENT_BLOCKS
             printContentBlocks(activeTabIndex);
@@ -6102,6 +6114,8 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
             printContentBlocks(activeTabIndex);
         #endif
 
+        tab->cursorPosition = tab->contentBlocks[tab->cursorCBIndex].rope->length();
+
         return;
     }
 
@@ -6117,6 +6131,8 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
         *itr = temp;
         temp = temp2;
     }
+
+    tab->cursorPosition = tab->contentBlocks[tab->cursorCBIndex].rope->length();
 
     #ifdef DEBUG_CONTENT_BLOCKS
         printContentBlocks(activeTabIndex);
