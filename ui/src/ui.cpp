@@ -1485,61 +1485,6 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
         }
     }
 
-    if (highlightedContentBlock.show && highlightedContentBlock.mouseDown && !tabs.empty()) {
-        #define SCROLL_DATA CONTENT_CONTAINER.scrollData
-        ContentTab* tab = CURRENT_TAB;
-
-        for (
-            auto itr = tab->contentBlocks.begin();
-            itr != tab->contentBlocks.end();
-            ++itr
-        ) {
-            float top = (*itr).top - SCROLL_DATA->yOffset;
-
-            uint32_t index = std::distance(tab->contentBlocks.begin(), itr);
-
-            if (
-                highlightedContentBlock.cbIndex != index
-                && mouseY > top
-                && mouseY < top + (*itr).height
-            ) {
-                if (
-                    index == cbMove.targetIndex
-                    && mouseY > top + (*itr).height/2
-                ) {
-                    cbMove.targetIndex = index + 1;
-                } else {
-                    if (index != cbMove.targetIndex && mouseY < top + (*itr).height/2) {
-                        cbMove.targetIndex = index;
-                    }
-                }
-
-                cbMove.show = true;
-                break;
-            }
-        }
-
-        if (mouseY > resolution.y - 50.0f) {
-            float newScrollOffset = (50.0f - resolution.y + mouseY)/10 + SCROLL_DATA->yOffset;
-
-            if (newScrollOffset > SCROLL_DATA->height - resolution.y) {
-                SCROLL_DATA->yOffset = SCROLL_DATA->height - resolution.y + 50.0f;
-            } else {
-                SCROLL_DATA->yOffset = newScrollOffset;
-            }
-        } else if (mouseY < 114.0f) {
-            float newScrollOffset = SCROLL_DATA->yOffset - (114.0f - mouseY)/10;
-
-            if (newScrollOffset < 0) {
-                SCROLL_DATA->yOffset = 0;
-            } else {
-                SCROLL_DATA->yOffset = newScrollOffset;
-            }
-        }
-
-        #undef SCROLL_DATA
-    }
-
     if (explorer.lineMouseDown) {
         if (mouseX > 100.0f && mouseX < 500.0f) {
             float diff = mouseX - EXPLORER.width;
