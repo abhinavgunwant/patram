@@ -9,6 +9,10 @@
 #include <string>
 #include <thread>
 
+#ifdef DEBUG_TEXT
+    #include <syncstream>
+#endif
+
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 
@@ -36,10 +40,9 @@ uint32_t iconTextureID;
 Character* characters[256];
 unsigned int textVAO, textVBO;
 
-mutex textInitMutex;
-Char* charList = nullptr;
-
-atomic<uint32_t> charListIndex(0);
+mutex textInitCharListMutex;
+mutex textInitCharBlockMutex;
+mutex textCharListIndexMutex;
 
 const Glyph icons[MAX_ICONS] = {
     // ICON_CHEVRON_DOWN
@@ -120,72 +123,106 @@ const Glyph icons[MAX_ICONS] = {
     },
 };
 
-uint8_t* createFontAtlas(Arena& arena) {
-    sort(&charList[0], &charList[charListIndex], [](Char& a, Char& b) {
-        if (a.height == b.height) {
-            return a.width < b.width;
-        }
+uint8_t* createFontAtlas(CharListVariant charListVariant[CHARACTER_VARIANTS], Arena& arena) {
+    #ifdef DEBUG_TEXT
+    cout << "\nDEBUG: Optimizing rects";
+    #endif
 
-        return a.height < b.height;
-    });
+    const uint32_t numberOfChars = charListVariant[0].length
+        + charListVariant[1].length
+        + charListVariant[2].length
+        + charListVariant[3].length;
+    
+    Char* charList = (Char*) arenaAllocate(arena, sizeof(Char) * numberOfChars);
+
+    uint32_t index = 0;
+
+    memcpy(&charList[0], charListVariant[0].list, charListVariant[0].length);
+    memcpy(&charList[charListVariant[0].length], charListVariant[1].list, charListVariant[1].length);
+    memcpy(&charList[charListVariant[0].length + charListVariant[1].length], charListVariant[2].list, charListVariant[2].length);
+    memcpy(&charList[charListVariant[0].length + charListVariant[1].length + charListVariant[2].length], charListVariant[3].list, charListVariant[3].length);
+
+
+    for (uint32_t i=0; i<CHARACTER_VARIANTS; ++i) {
+        sort(&charListVariant[i].list[0], &charListVariant[i].list[charListVariant[i].length], [](Char& a, Char& b) {
+            if (a.height == b.height) {
+                return a.width < b.width;
+            }
+
+            return a.height < b.height;
+        });
+    }
 
     uint8_t* pngData = (uint8_t*) arenaAllocate(arena, ATLAS_DIMENSION * ATLAS_DIMENSION);
 
     memset(pngData, 0, ATLAS_DIMENSION * ATLAS_DIMENSION);
 
-    uint16_t max_y = 0;
-    uint16_t x = FONT_ATLAS_MARGIN;
     uint16_t y = FONT_ATLAS_MARGIN;
+    const float atlasDimension = ATLAS_DIMENSION;
 
-    for (uint32_t i=0; i<charListIndex; ++i) {
-        Char c = charList[i];
+    for (uint32_t i=0; i<CHARACTER_VARIANTS; ++i) {
+        uint16_t max_y = 0;
+        uint16_t x = FONT_ATLAS_MARGIN;
 
-        if (c.glyph == nullptr || c.height == 0 || c.width == 0) { continue; }
+        for (uint32_t j=0; j<charListVariant[i].length; ++j) {
+            Char c = charListVariant[i].list[j];
 
-        if (c.height > max_y) {
-            max_y = c.height;
+            if (
+                c.width == 0 || c.height == 0 || c.bitmap == nullptr
+                || c.variantIndex > 3 || characters[c.mapIndex] == nullptr
+            ) {
+                continue;
+            }
+
+            Glyph* glyph = &characters[c.mapIndex]->glyphs[c.variantIndex][c.charIndex];
+
+            if (glyph == nullptr || glyph->width == 0 || glyph->height == 0) {
+                continue;
+            }
+
+            if (c.height > max_y) {
+                max_y = c.height;
+            }
+
+            if (x + c.width > ATLAS_DIMENSION) {
+                y += max_y + FONT_ATLAS_MARGIN;
+                x = FONT_ATLAS_MARGIN;
+            }
+
+            float fx = static_cast<float>(x);
+            float fy = static_cast<float>(y);
+
+            glyph->textureX1 = x/atlasDimension;
+            glyph->textureY1 = y/atlasDimension;
+            glyph->textureX2 = (x + c.width)/atlasDimension;
+            glyph->textureY2 = (y + c.height)/atlasDimension;
+
+            for (int k=y; k<(y + c.height) && k<ATLAS_DIMENSION; ++k) {
+                memcpy(
+                    &pngData[k * ATLAS_DIMENSION + x],
+                    &(c.bitmap[(k-y) * c.width]),
+                    c.width
+                );
+            }
+
+            x += c.width + FONT_ATLAS_MARGIN;
         }
 
-        if (x + c.width > ATLAS_DIMENSION) {
-            y += max_y + FONT_ATLAS_MARGIN;
-            x = FONT_ATLAS_MARGIN;
-        }
-
-        c.glyph->textureX1 = static_cast<float>(x)/static_cast<float>(ATLAS_DIMENSION);
-        c.glyph->textureY1 = static_cast<float>(y)/static_cast<float>(ATLAS_DIMENSION);
-        c.glyph->textureX2 = static_cast<float>(x + c.width)/static_cast<float>(ATLAS_DIMENSION);
-        c.glyph->textureY2 = static_cast<float>(y + c.height)/static_cast<float>(ATLAS_DIMENSION);
-
-        for (int i=y; i<y + c.height && i<ATLAS_DIMENSION; ++i) {
-            memcpy(
-                &pngData[i * ATLAS_DIMENSION + x],
-                &(c.bitmap[(i-y) * c.width]),
-                c.width
-            );
-        }
-
-        x += c.width + FONT_ATLAS_MARGIN;
+        y += max_y + FONT_ATLAS_MARGIN;
     }
 
     return pngData;
 }
 
-void initCharList(Arena& arena, size_t len) {
-    lock_guard<mutex> lock(textInitMutex);
-
-    if (charList == nullptr) {
-        cout << "\nDEBUG: reserving capacity for charList.";
-        charList = (Char*) arenaAllocate(arena, sizeof(Char) * len * CHARACTER_VARIANTS);
-    }
-}
-
 void initCharBlock(uint8_t blockIndex) {
-    lock_guard<mutex> lock(textInitMutex);
+    lock_guard<mutex> lock(textInitCharBlockMutex);
 
     if (characters[blockIndex] == nullptr) {
         characters[blockIndex] = new Character;
 
-        cout << "\nDEUBG: initializing block: " << (int) blockIndex;
+        #ifdef DEBUG_TEXT
+        osyncstream(cout) << "\nDEUBG: initializing block: " << (int) blockIndex;
+        #endif
 
         memset(
             characters[blockIndex]->glyphs,
@@ -198,6 +235,7 @@ void initCharBlock(uint8_t blockIndex) {
 void initGlyph(
     string path,
     uint8_t variantIndex,
+    CharListVariant& charListVariant,
     Arena& arena
 ) {
     FT_Library ft;
@@ -210,11 +248,11 @@ void initGlyph(
     FT_Select_Charmap(face, FT_ENCODING_UNICODE);
     FT_Set_Pixel_Sizes(face, 0, 48);
 
-    cout << "\nDEBUG: Total characters in font " << path << ": " << face->num_glyphs;
+    #ifdef DEBUG_TEXT
+    osyncstream(cout) << "\nDEBUG: Total characters in font " << path << ": " << face->num_glyphs;
+    #endif
 
-    if (charList == nullptr) {
-        initCharList(arena, face->num_glyphs);
-    }
+    charListVariant.list = (Char*) arenaAllocate(arena, sizeof(Char) * face->num_glyphs);
 
     uint32_t charcode;
     uint32_t id;
@@ -229,27 +267,15 @@ void initGlyph(
         monoGlyphDescender = static_cast<float>(face->size->metrics.descender >> 6) / DEFAULT_FONT_SIZE;
     }
 
+    uint32_t index = 0;
+    uint32_t length = 0;
+
     while (id != 0) {
         uint8_t mapIndex = charcode >> 8;
         uint8_t charIndex = static_cast<uint8_t>(charcode);
 
         if (characters[mapIndex] == nullptr) {
             initCharBlock(mapIndex);
-        }
-
-        if (charcode == 32) {
-            float advance = 13.0f;
-
-            switch (variantIndex) {
-                case CHARACTER_REGULAR: advance = 13.0f; break;
-                case CHARACTER_BOLD: advance = 10.0f; break;
-                case CHARACTER_ITALIC: advance = 12.0f; break;
-                case CHARACTER_MONO: advance = 29.0f; break;
-            }
-
-            characters[mapIndex]->glyphs[variantIndex][charIndex].advance = advance;
-            charcode = FT_Get_Next_Char(face, charcode, &id);
-            continue;
         }
 
         if (FT_Load_Char(face, charcode, FT_LOAD_RENDER)) { errorv("Failed to load glyph"); }
@@ -269,67 +295,82 @@ void initGlyph(
             0.0f,
         };
 
-        if (width != 0 && height != 0) {
-            uint32_t index = charListIndex.fetch_add(1, std::memory_order_relaxed);
+        if (width != 0 || height != 0 || charcode == 32) {
+            uint8_t* bitmap = (uint8_t*) arenaAllocate(arena, width * height);
 
-            charList[index] = {
+            memcpy(bitmap, face->glyph->bitmap.buffer, width * height);
+
+            charListVariant.list[index] = {
                 width, height,
-                &characters[mapIndex]->glyphs[variantIndex][charIndex],
-                (uint8_t*) arenaAllocate(arena, width * height)
+                mapIndex, variantIndex, charIndex,
+                bitmap,
             };
 
-            memcpy(charList[index].bitmap, face->glyph->bitmap.buffer, width * height);
+            ++index;
         }
 
         charcode = FT_Get_Next_Char(face, charcode, &id);
     }
 
+    charListVariant.length = index;
+
     FT_Done_Face(face);
     FT_Done_FreeType(ft);
 }
 
-void initFonts(Arena& arena) {
+void initFonts(CharListVariant charListVariant[CHARACTER_VARIANTS], Arena& arena) {
     memset(characters, 0, sizeof(characters));
 
-    thread regular(
-        initGlyph,
-        "assets/fonts/poppins/Poppins-Regular.ttf",
-        CHARACTER_REGULAR,
-        std::ref(arena)
-    );
+    #ifdef LOAD_FONTS_IN_PARALLEL
+        thread regular(
+            initGlyph,
+            POPPINS_REGULAR,
+            CHARACTER_REGULAR,
+            std::ref(charListVariant[CHARACTER_REGULAR]),
+            std::ref(arena)
+        );
 
-    thread bold(
-        initGlyph,
-        "assets/fonts/poppins/Poppins-Bold.ttf",
-        CHARACTER_BOLD,
-        std::ref(arena)
-    );
+        thread bold(
+            initGlyph,
+            POPPINS_BOLD,
+            CHARACTER_BOLD,
+            std::ref(charListVariant[CHARACTER_BOLD]),
+            std::ref(arena)
+        );
 
-    thread italic(
-        initGlyph,
-        "assets/fonts/poppins/Poppins-Italic.ttf",
-        CHARACTER_ITALIC,
-        std::ref(arena)
-    );
+        thread italic(
+            initGlyph,
+            POPPINS_ITALIC,
+            CHARACTER_ITALIC,
+            std::ref(charListVariant[CHARACTER_ITALIC]),
+            std::ref(arena)
+        );
 
-    thread mono(
-        initGlyph,
-        "assets/fonts/firacode/FiraCode-Regular.ttf",
-        CHARACTER_MONO,
-        std::ref(arena)
-    );
+        thread mono(
+            initGlyph,
+            FIRACODE_REGULAR,
+            CHARACTER_MONO,
+            std::ref(charListVariant[CHARACTER_MONO]),
+            std::ref(arena)
+        );
 
-    #ifdef _WIN32
-        SetThreadDescription(regular.native_handle(), L"initGlyph:regular");
-        SetThreadDescription(bold.native_handle(), L"initGlyph:bold");
-        SetThreadDescription(italic.native_handle(), L"initGlyph:italic");
-        SetThreadDescription(mono.native_handle(), L"initGlyph:mono");
+        #ifdef _WIN32
+            SetThreadDescription(regular.native_handle(), L"initGlyph:regular");
+            SetThreadDescription(bold.native_handle(), L"initGlyph:bold");
+            SetThreadDescription(italic.native_handle(), L"initGlyph:italic");
+            SetThreadDescription(mono.native_handle(), L"initGlyph:mono");
+        #endif
+
+        regular.join();
+        bold.join();
+        italic.join();
+        mono.join();
+    #else
+        initGlyph(POPPINS_REGULAR, CHARACTER_REGULAR, charListVariant[CHARACTER_REGULAR], arena);
+        initGlyph(POPPINS_BOLD, CHARACTER_BOLD, charListVariant[CHARACTER_BOLD], arena);
+        initGlyph(POPPINS_ITALIC, CHARACTER_ITALIC, charListVariant[CHARACTER_ITALIC], arena);
+        initGlyph(FIRACODE_REGULAR, CHARACTER_MONO, charListVariant[CHARACTER_MONO], arena);
     #endif
-
-    regular.join();
-    bold.join();
-    italic.join();
-    mono.join();
 }
 
 void initFontTexture(uint8_t* pngData) {

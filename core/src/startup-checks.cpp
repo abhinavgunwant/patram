@@ -15,8 +15,11 @@ using namespace std;
 uint8_t* runStartupChecks(Arena& arena) {
     auto t0 = std::chrono::high_resolution_clock::now();
 
-    initFonts(arena);
-    uint8_t* ptr = createFontAtlas(arena);
+    CharListVariant charListVariant[CHARACTER_VARIANTS] = { 0 };
+
+    initFonts(charListVariant, arena);
+
+    uint8_t* ptr = createFontAtlas(charListVariant, arena);
 
     #ifdef DEBUG_TEXT
     cout << "\nDEBUG: Took "

@@ -14,7 +14,13 @@
 #include "files.hpp"
 #include "arena.hpp"
 
+#define POPPINS_REGULAR             "assets/fonts/poppins/Poppins-Regular.ttf"
+#define POPPINS_BOLD                "assets/fonts/poppins/Poppins-Bold.ttf"
+#define POPPINS_ITALIC              "assets/fonts/poppins/Poppins-Italic.ttf"
+#define FIRACODE_REGULAR            "assets/fonts/firacode/FiraCode-Regular.ttf"
 #define ICONS_ATLAS_FILE            "assets/images/icons.png"
+
+#define LOAD_FONTS_IN_PARALLEL
 
 #define MAX_CHARACTERS              65535
 #define MAX_ICONS                   11
@@ -85,8 +91,15 @@ struct Glyph {
 struct Char {
     uint8_t width;
     uint8_t height;
-    Glyph* glyph;
+    uint8_t mapIndex;
+    uint8_t variantIndex;
+    uint8_t charIndex;
     uint8_t* bitmap;
+};
+
+struct CharListVariant {
+    Char* list;
+    uint32_t length;
 };
 
 const Glyph CHAR_EMPTY = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
@@ -102,8 +115,8 @@ extern uint32_t iconTextureID;
 extern Character* characters[CHARACTER_BLOCKS];
 extern const Glyph icons[MAX_ICONS];
 
-uint8_t* createFontAtlas(Arena& arena);
-void initFonts(Arena& arena);
+uint8_t* createFontAtlas(CharListVariant charListVariant[CHARACTER_VARIANTS], Arena& arena);
+void initFonts(CharListVariant charListVariant[CHARACTER_VARIANTS], Arena& arena);
 void initTextRendering(uint16_t width, uint16_t height);
 
 struct RopeRenderResult {
