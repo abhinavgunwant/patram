@@ -1,4 +1,8 @@
 #include <mutex>
+#ifdef DEBUG_ARENA
+    #include <iostream>
+    #include <syncstream>
+#endif
 #include "include/arena.hpp"
 
 #if defined(__X86_64__) || defined(_M_X64)
@@ -34,13 +38,21 @@ ArenaBlock* initArenaBlock(ArenaBlock* rootBlock, uint32_t capacity, uint8_t ind
     if (firstInit) {
         block = (ArenaBlock*) reservePointer;
     } else {
-        block = rootBlock + sizeof(ArenaBlock) * index;
+        block = rootBlock + (sizeof(ArenaBlock) * index);
     }
 
     block->capacity = capacity;
     block->length = 0;
     block->next = nullptr;
     block->pointer = reservePointer + reserve;
+
+    #ifdef DEBUG_ARENA
+    std::osyncstream(std::cout) << "\nDEBUG: Initialized arena block:"
+        << "\nDEBUG:    pointer: " << static_cast<void*>(block->pointer)
+        << "\nDEBUG:    capacity: " << block->capacity
+        << "\nDEBUG:    last byte address: "
+        << static_cast<void*> (block->pointer + block->capacity);
+    #endif
 
     return block;
 }
@@ -82,7 +94,7 @@ void* blockAllocate(ArenaBlock* rootBlock, ArenaBlock* block, uint32_t byteLen, 
 
     if (index < 3) {
         if (block->next == nullptr) {
-            block->next = initArenaBlock(rootBlock, block->capacity, index + 1, false);
+            block->next = initArenaBlock(rootBlock, rootBlock->capacity, index + 1, false);
         }
 
         return blockAllocate(rootBlock, block->next, byteLen, index + 1);

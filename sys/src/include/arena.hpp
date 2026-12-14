@@ -3,6 +3,8 @@
 
 #include <cstdint>
 
+// #define DEBUG_ARENA
+
 #define KILOBYTE 1024
 #define MEGABYTE 1048576
 
