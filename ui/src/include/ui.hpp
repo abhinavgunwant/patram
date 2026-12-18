@@ -751,8 +751,7 @@ struct HighlightedContentBlock {
     uint32_t cbIndex;
 
     bool show;
-    bool updated;
-    bool mouseDown;
+    bool moveMouseDown;
     bool showContentMenu;
 };
 
@@ -799,9 +798,6 @@ struct ContentTab {
     uint16_t cursorY;
     uint32_t currentCommand;
 
-    uint32_t selVertexCount;
-    uint32_t selVAO;
-    uint32_t selVBO;
     uint32_t cursorVAO;
     uint32_t cursorVBO;
     uint32_t scrollbarVAO;
@@ -1039,7 +1035,7 @@ bool renderContentBlock(
     vector<RectVertex>& rva
 );
 inline void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv);
-void renderCBTextSelection(ContentTab* tab);
+void renderCBTextSelection(ContentTab* tab, vector<RectVertex>& rv);
 void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void renderCBMoveMarker(vector<RectVertex>& rv);
@@ -1105,7 +1101,7 @@ void getCBScrollbarDimensions(
     float& thumbStart, float& thumbEnd
 );
 
-SelectionData getCBTextCursorFromScreenCoords(float mouseX, float mouseY,  Vec2 resolution);
+SelectionData getCBTextCursorFromScreenCoords(float mouseX, float mouseY, Vec2 resolution);
 SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up);
 
 vector<ContentBlock>::iterator getFirstVisibleCB(ContentTab* tab);

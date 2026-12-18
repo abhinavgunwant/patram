@@ -851,7 +851,7 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
 
                     case BoundSourceType::ContentBlockMove:
                         highlightedContentBlock.show = true;
-                        highlightedContentBlock.mouseDown = true;
+                        highlightedContentBlock.moveMouseDown = true;
                         highlightedContentBlock.cbIndex = b.source.cb.index;
                         // Note: passthrough to below case is intended
                     case BoundSourceType::ContentBlock: {
@@ -861,7 +861,7 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                             || b.source.cb.index >= tabs[activeTabIndex].contentBlocks.size()
                         ) {
                             highlightedContentBlock.show = false;
-                            highlightedContentBlock.mouseDown = false;
+                            highlightedContentBlock.moveMouseDown = false;
                             highlightedContentBlock.cbIndex = 0;
                             return;
                         }
@@ -871,8 +871,10 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                         CONTENT_CONTAINER.active = true;
                         activeElement = &CONTENT_CONTAINER;
 
-                        if (!highlightedContentBlock.mouseDown) {
-                            ContentTab* tab = &tabs[activeTabIndex];
+                        ContentTab* tab = CURRENT_TAB;
+                        tab->textSelected = false;
+
+                        if (!highlightedContentBlock.moveMouseDown) {
 
                             tab->activeCBIndex = b.source.cb.index;
                             tab->cursorCBIndex = b.source.cb.index;
@@ -1089,7 +1091,7 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                 return;
             }
 
-            if (highlightedContentBlock.show && highlightedContentBlock.mouseDown) {
+            if (highlightedContentBlock.show && highlightedContentBlock.moveMouseDown) {
                 cout << "\nHighlighted content block RELEASE target: ";
 
                 if (cbMove.targetIndex > 0 && cbMove.targetIndex < CURRENT_TAB->contentBlocks.size()) {
@@ -1110,7 +1112,7 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                 REDRAW_CB();
 
                 highlightedContentBlock.show = false;
-                highlightedContentBlock.mouseDown = false;
+                highlightedContentBlock.moveMouseDown = false;
 
                 hideCBMoveMarker();
                 return;
@@ -1247,7 +1249,6 @@ void resizeCallback(GLFWwindow* window, int width, int height) {
     }
 
     highlightedContentBlock.show = false;
-    highlightedContentBlock.updated = true;
 
     resolution = Vec2(width, height);
     CommonUniforms c = { resolution, darkTheme };
@@ -1334,13 +1335,15 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                 cShape = CursorShape::Move;
                 // Note: passthrough to below case is intended
             case BoundSourceType::ContentBlock: {
+                if (b.source.cb.tabIndex >= tabs.size()) { return; }
+
                 ContentTab* tab = &tabs[b.source.cb.tabIndex];
 
                 if (b.source.cb.index == 0 || tabs.empty()) {
                     return;
                 }
 
-                if (highlightedContentBlock.mouseDown) {
+                if (highlightedContentBlock.moveMouseDown) {
                     cbMove.targetIndex = b.source.cb.index + 1;
                     cbMove.show = true;
 
@@ -1375,6 +1378,93 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                     if (oldShow == false || oldIndex != highlightedContentBlock.cbIndex) {
                         REDRAW_CB();
                     }
+
+                    if (tab->cbTextMouseDown) {
+                        SelectionData sd = getCBTextCursorFromScreenCoords(mouseX, mouseY, resolution);
+
+                        if (sd.cursorCBIndex != tab->cursorCBIndex) {
+                            cbTextDragging = true;
+
+                            if (tab->textSelected) {
+                                if (sd.cursorCBIndex < tab->initialCBIndex) {
+                                    tab->selStartCBIndex = sd.cursorCBIndex;
+                                    tab->selStartCursorPosition = sd.cursorPosition;
+                                    tab->selEndCBIndex = tab->initialCBIndex;
+                                } else {
+                                    tab->selStartCBIndex = tab->initialCBIndex;
+                                    tab->selEndCBIndex = sd.cursorCBIndex;
+                                    tab->selEndCursorPosition = sd.cursorPosition;
+                                }
+                            } else {
+                                tab->textSelected = true;
+
+                                if (sd.cursorCBIndex < tab->cursorCBIndex) {
+                                    tab->selStartCBIndex = sd.cursorCBIndex;
+                                    tab->selStartCursorPosition = sd.cursorPosition;
+                                    tab->selEndCBIndex = tab->cursorCBIndex;
+                                    tab->selEndCursorPosition = tab->cursorPosition;
+                                } else {
+                                    tab->selStartCBIndex = tab->cursorCBIndex;
+                                    tab->selStartCursorPosition = tab->cursorPosition;
+                                    tab->selEndCBIndex = sd.cursorCBIndex;
+                                    tab->selEndCursorPosition = sd.cursorPosition;
+                                }
+                            }
+
+                            grInfo.redraw = true;
+
+                            tab->cursorCBIndex = sd.cursorCBIndex;
+                            tab->cursorPosition = sd.cursorPosition;
+                        } else if (sd.cursorPosition != tab->cursorPosition) {
+                            cbTextDragging = true;
+
+                            if (tab->textSelected) {
+                                if (tab->selStartCBIndex == tab->selEndCBIndex) {
+                                    if (sd.cursorPosition == tab->initialCursorPosition) {
+                                        tab->textSelected = false;
+                                    } else if (sd.cursorPosition > tab->initialCursorPosition) {
+                                        tab->selEndCursorPosition = sd.cursorPosition;
+                                        tab->selStartCursorPosition = tab->initialCursorPosition;
+                                    } else {
+                                        tab->selStartCursorPosition = sd.cursorPosition;
+                                        tab->selEndCursorPosition = tab->initialCursorPosition;
+                                    }
+                                } else {
+                                    if (tab->selStartCBIndex == sd.cursorCBIndex) {
+                                        tab->selStartCursorPosition = sd.cursorPosition;
+                                    } else if (tab->selEndCBIndex == sd.cursorCBIndex) {
+                                        tab->selEndCursorPosition = sd.cursorPosition;
+                                    } else {
+                                        // do nothing
+                                    }
+                                }
+                            } else {
+                                tab->textSelected = true;
+                                tab->initialCursorPosition = tab->cursorPosition;
+                                tab->initialCBIndex = tab->cursorCBIndex;
+
+                                if (sd.cursorPosition > tab->cursorPosition) {
+                                    tab->selStartCBIndex = tab->cursorCBIndex;
+                                    tab->selEndCBIndex = sd.cursorCBIndex;
+                                    tab->selStartCursorPosition = tab->cursorPosition;
+                                    tab->selEndCursorPosition = sd.cursorPosition;
+                                } else {
+                                    tab->selStartCBIndex = sd.cursorCBIndex;
+                                    tab->selEndCBIndex = tab->cursorCBIndex;
+                                    tab->selStartCursorPosition = sd.cursorPosition;
+                                    tab->selEndCursorPosition = tab->cursorPosition;
+                                }
+                            }
+
+                            grInfo.redraw = true;
+
+                            tab->cursorCBIndex = sd.cursorCBIndex;
+                            tab->cursorPosition = sd.cursorPosition;
+                            tab->updateCursorX = true;
+                            tab->redrawSel = true;
+                            updateCBCursor(tab, sd);
+                        }
+                    }
                 }
 
                 if (cShape != CursorShape::Move) {
@@ -1388,101 +1478,6 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
         }
     } else {
         hideTooltip();
-    }
-
-    if (!highlightedContentBlock.mouseDown) {
-        highlightedContentBlock.show = false;
-    }
-
-    if (!highlightedContentBlock.mouseDown && !tabs.empty()) {
-        ContentTab* tab = CURRENT_TAB;
-
-        if (tab->cbTextMouseDown) {
-            SelectionData sd = getCBTextCursorFromScreenCoords(mouseX, mouseY, resolution);
-
-            if (sd.cursorCBIndex != tab->cursorCBIndex) {
-                cbTextDragging = true;
-
-                if (tab->textSelected) {
-                    if (sd.cursorCBIndex < tab->initialCBIndex) {
-                        tab->selStartCBIndex = sd.cursorCBIndex;
-                        tab->selStartCursorPosition = sd.cursorPosition;
-                        tab->selEndCBIndex = tab->initialCBIndex;
-                    } else {
-                        tab->selStartCBIndex = tab->initialCBIndex;
-                        tab->selEndCBIndex = sd.cursorCBIndex;
-                        tab->selEndCursorPosition = sd.cursorPosition;
-                    }
-                } else {
-                    tab->textSelected = true;
-
-                    if (sd.cursorCBIndex < tab->cursorCBIndex) {
-                        tab->selStartCBIndex = sd.cursorCBIndex;
-                        tab->selStartCursorPosition = sd.cursorPosition;
-                        tab->selEndCBIndex = tab->cursorCBIndex;
-                        tab->selEndCursorPosition = tab->cursorPosition;
-                    } else {
-                        tab->selStartCBIndex = tab->cursorCBIndex;
-                        tab->selStartCursorPosition = tab->cursorPosition;
-                        tab->selEndCBIndex = sd.cursorCBIndex;
-                        tab->selEndCursorPosition = sd.cursorPosition;
-                    }
-                }
-
-                grInfo.redraw = true;
-
-                tab->cursorCBIndex = sd.cursorCBIndex;
-                tab->cursorPosition = sd.cursorPosition;
-            } else if (sd.cursorPosition != tab->cursorPosition) {
-                cbTextDragging = true;
-
-                if (tab->textSelected) {
-                    if (tab->selStartCBIndex == tab->selEndCBIndex) {
-                        if (sd.cursorPosition == tab->initialCursorPosition) {
-                            tab->textSelected = false;
-                        } else if (sd.cursorPosition > tab->initialCursorPosition) {
-                            tab->selEndCursorPosition = sd.cursorPosition;
-                            tab->selStartCursorPosition = tab->initialCursorPosition;
-                        } else {
-                            tab->selStartCursorPosition = sd.cursorPosition;
-                            tab->selEndCursorPosition = tab->initialCursorPosition;
-                        }
-                    } else {
-                        if (tab->selStartCBIndex == sd.cursorCBIndex) {
-                            tab->selStartCursorPosition = sd.cursorPosition;
-                        } else if (tab->selEndCBIndex == sd.cursorCBIndex) {
-                            tab->selEndCursorPosition = sd.cursorPosition;
-                        } else {
-                            // do nothing
-                        }
-                    }
-                } else {
-                    tab->textSelected = true;
-                    tab->initialCursorPosition = tab->cursorPosition;
-                    tab->initialCBIndex = tab->cursorCBIndex;
-
-                    if (sd.cursorPosition > tab->cursorPosition) {
-                        tab->selStartCBIndex = tab->cursorCBIndex;
-                        tab->selEndCBIndex = sd.cursorCBIndex;
-                        tab->selStartCursorPosition = tab->cursorPosition;
-                        tab->selEndCursorPosition = sd.cursorPosition;
-                    } else {
-                        tab->selStartCBIndex = sd.cursorCBIndex;
-                        tab->selEndCBIndex = tab->cursorCBIndex;
-                        tab->selStartCursorPosition = sd.cursorPosition;
-                        tab->selEndCursorPosition = tab->cursorPosition;
-                    }
-                }
-
-                grInfo.redraw = true;
-
-                tab->cursorCBIndex = sd.cursorCBIndex;
-                tab->cursorPosition = sd.cursorPosition;
-                tab->updateCursorX = true;
-                tab->redrawSel = true;
-                updateCBCursor(tab, sd);
-            }
-        }
     }
 
     if (explorer.lineMouseDown) {
@@ -1601,7 +1596,6 @@ void scrollCallback(GLFWwindow * window, double xOffset, double yOffset) {
     #endif
 
     highlightedContentBlock.show = false;
-    highlightedContentBlock.updated = true;
     UIElement* elem = getElementFromScreenCoords(&ROOT_CONTAINER, mouseX, mouseY);
 
     if (elem != nullptr) {
@@ -6156,12 +6150,12 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
         new Rope(path.filename().string()),
     });
 
-    uint32_t vao[4];
-    uint32_t vbo[4];
+    uint32_t vao[3];
+    uint32_t vbo[3];
 
     float vertices[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
-    for (int i=0; i<4; ++i) {
+    for (int i=0; i<3; ++i) {
         SETUP_BUFFERS_DYNAMIC(vao[i], vbo[i], vertices);
     }
 
@@ -6171,7 +6165,7 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
         true, true, false, false, false, false, false, false, false,
         0.0f, 0.0f, 0.0f, 0.0f,
         1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        8, vao[0], vbo[0], vao[1], vbo[1], vao[2], vbo[2], vao[3], vbo[3], 0, 0,
+        vao[0], vbo[0], vao[1], vbo[1], vao[2], vbo[2], 0, 0,
         commands, extCommands, content, path
     });
 
@@ -6233,14 +6227,6 @@ void closeTab(uint32_t index) {
             delete (*itr).rope;
             (*itr).rope = nullptr;
         }
-    }
-
-    if (tab->selVAO != 0) {
-        glDeleteVertexArrays(1, &tab->selVAO);
-    }
-
-    if (tab->selVBO != 0) {
-        glDeleteBuffers(1, &tab->selVBO);
     }
 
     if (tab->cursorVAO != 0) {
@@ -6422,7 +6408,6 @@ inline void toggleExplorer() {
 
     if (MAIN_CONTAINER.show) {
         highlightedContentBlock.show = false;
-        highlightedContentBlock.updated = true;
 
         if (CONTENT_CONTAINER.show) {
             CURRENT_TAB->redrawCursor = true;
@@ -7021,7 +7006,7 @@ void render() {
 
     #ifdef DEBUG_RENDER
     if (grInfo.redrawUI) {
-        cout << "\nLayer 0";
+        cout << "\nDEBUG: Layer 0";
     }
     #endif
 
@@ -7054,7 +7039,7 @@ void render() {
 
     #ifdef DEBUG_RENDER
     if (grInfo.redrawUI) {
-        cout << "\nLayer 1";
+        cout << "\nDEBUG: Layer 1";
     }
     #endif
 
@@ -7361,7 +7346,6 @@ void renderElement(
             bool visible = false;
             bool end = false;
 
-            renderCBTextSelection(tab);
             ContentBlockType currentBoundType = ContentBlockType::None;
             float currentBoundY = -1.0f;
             float currentBoundHeight = 0.0f;
@@ -7448,6 +7432,10 @@ void renderElement(
                 }
 
                 if (end) { break; }
+            }
+
+            if (grInfo.redraw) {
+                renderCBTextSelection(tab, rva);
             }
 
             drawLines(grInfo.line, lv, grInfo.redraw);
@@ -9296,242 +9284,173 @@ void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVerte
     );
 }
 
-void renderCBTextSelection(ContentTab* tab) {
+void renderCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
     if (!tab->textSelected) {
         return;
     }
 
-    if (tab->redrawSel) {
-        vector<float> vertices;
+    auto firstIter = tab->contentBlocks.begin() + tab->selStartCBIndex;
+    auto lastIter = tab->contentBlocks.begin() + tab->selEndCBIndex + 1;
+    bool selectionStarted = false;
+    bool selectionFinished = false;
 
-        auto firstIter = tab->contentBlocks.begin() + tab->selStartCBIndex;
-        auto lastIter = tab->contentBlocks.begin() + tab->selEndCBIndex + 1;
-        bool selectionStarted = false;
-        bool selectionFinished = false;
+    float startX = 0.0f;
+    float startY = 0.0f;
+    float startY_h = 0.0f;
+    float endX = 0.0f;
+    float endY = 0.0f;
+    float endY_h = 0.0f;
 
-        float startX = 0.0f;
-        float startY = 0.0f;
-        float startY_h = 0.0f;
-        float endX = 0.0f;
-        float endY = 0.0f;
-        float endY_h = 0.0f;
+    uint32_t cbIndex = tab->selStartCBIndex;
+    uint32_t color = darkTheme ? SELECT_COLOR_DARK_INDEX : SELECT_COLOR_INDEX;
 
-        cout << "\nRedrawing selection (" << tab->selStartCBIndex << ", " << tab->selEndCBIndex << "): ";
+    cout << "\nDEBUG: Redrawing selection (start cb: " << tab->selStartCBIndex
+        << ", end cb: " << tab->selEndCBIndex << "): ";
 
-        for (auto cbIter = firstIter; cbIter != lastIter; ++cbIter) {
-            RopeTraverser rt((*cbIter).rope);
+    for (auto cbIter = firstIter; cbIter != lastIter; ++cbIter, ++cbIndex) {
+        RopeTraverser rt(cbIter->rope);
 
-            float fontSize = static_cast<float>(getCBFontSize((*cbIter).type));
-            float fontHeightRatio = fontSize / DEFAULT_FONT_SIZE;
+        float fontSize = static_cast<float>(getCBFontSize(cbIter->type));
+        float fontHeightRatio = fontSize / DEFAULT_FONT_SIZE;
 
-            uint32_t row = 0;
-            uint32_t cursorPosition = 0;
+        uint32_t row = 0;
+        uint32_t cursorPosition = 0;
 
-            float initialX = contentLeft;
-            float initialY = (*cbIter).top;
+        float initialX = contentLeft;
+        float initialY = cbIter->top;
 
-            float xpos = initialX;
-            float yNet = initialY;
+        float xpos = initialX;
+        float yNet = initialY;
 
-            const float lineHeight = LINE_HEIGHT(fontSize);
+        const float lineHeight = LINE_HEIGHT(fontSize);
 
-            while (rt.hasNext()) {
-                Rope* rope = rt.next();
+        while (rt.hasNext()) {
+            Rope* rope = rt.next();
 
-                for (char c: rope->text) {
-                    Glyph ch = characters[c >> 8]->glyphs[0][static_cast<uint8_t>(c)];
+            for (char c: rope->text) {
+                Glyph ch = characters[c >> 8]->glyphs[0][static_cast<uint8_t>(c)];
 
-                    float aspectRatio = static_cast<float>(ch.width) / static_cast<float>(ch.height);
+                float aspectRatio = static_cast<float>(ch.width) / static_cast<float>(ch.height);
 
-                    float glyphHeight = static_cast<float>(ch.height) * fontHeightRatio;
-                    float glyphWidth = glyphHeight * aspectRatio;
+                float glyphHeight = static_cast<float>(ch.height) * fontHeightRatio;
+                float glyphWidth = glyphHeight * aspectRatio;
 
-                    if (glyphWidth != glyphWidth) {
-                        if (ch.width != 0) {
-                            glyphWidth = static_cast<float>(ch.width) / fontSize;
-                        } else {
-                            glyphWidth = 0.0f;
-                        }
+                if (glyphWidth != glyphWidth) {
+                    if (ch.width != 0) {
+                        glyphWidth = static_cast<float>(ch.width) / fontSize;
+                    } else {
+                        glyphWidth = 0.0f;
                     }
+                }
 
-                    float widthRatio = glyphWidth / ch.width;
-                    float heightRatio = glyphHeight / ch.height;
+                float widthRatio = glyphWidth / ch.width;
+                float heightRatio = glyphHeight / ch.height;
 
-                    float bearingTop = ch.bearingTop * heightRatio;
-                    float bearingLeft = ch.bearingLeft * widthRatio;
+                float bearingTop = ch.bearingTop * heightRatio;
+                float bearingLeft = ch.bearingLeft * widthRatio;
 
-                    if (bearingLeft != bearingLeft) {
-                        bearingLeft = 0.0f;
-                    }
+                if (bearingLeft != bearingLeft) {
+                    bearingLeft = 0.0f;
+                }
 
-                    if (bearingTop != bearingTop) {
-                        bearingTop = 0.0f;
-                    }
+                if (bearingTop != bearingTop) {
+                    bearingTop = 0.0f;
+                }
 
-                    xpos += bearingLeft;
+                xpos += bearingLeft;
 
-                    if (
-                        selectionStarted
-                        && cursorPosition == tab->selEndCursorPosition
-                        && cbIter == lastIter - 1
-                    ) {
-                        selectionFinished = true;
+                if (
+                    selectionStarted
+                    && cursorPosition == tab->selEndCursorPosition
+                    && cbIter == lastIter - 1
+                ) {
+                    selectionFinished = true;
+                    endX = xpos;
+                    endY_h = yNet;
+                    endY = yNet + lineHeight;
+
+                    cout << "\nDEBUG: Selection 1 (cb: " << cbIndex << ", row: "
+                        << row << ", cur: " << cursorPosition << ") -> ("
+                        << startX << ", " << startY_h << ", " << endX - startX
+                        << ", " << lineHeight << ")";
+
+                    addRectangle(
+                        startX, startY, endX - startX, lineHeight, color, 0, rv
+                    );
+                    break;
+                }
+
+                if (xpos + glyphWidth > contentRight) {
+                    if (selectionStarted) {
                         endX = xpos;
                         endY_h = yNet;
                         endY = yNet + lineHeight;
 
-                        cout << "\n  (cb: "
-                            << distance(tab->contentBlocks.begin(), cbIter)
+                        cout << "\nDEBUG: Selection 2 (cb: " << cbIndex
                             << ", row: " << row << ", cur: " << cursorPosition
-                            << ")\n    (" << startX << ", " << startY_h << "), ("
-                            << endX << ", " << endY_h << "), ("
-                            << endX << ", " << endY << "), ("
-                            << startX << ", " << startY_h << ")";
+                            << ") -> (" << startX << ", " << startY_h << ", "
+                            << endX - startX << ", " << lineHeight << ")";
 
-                        vertices.insert(vertices.end(), {
-                            startX, startY_h,
-                            endX,   endY_h,
-                            endX,   endY,
-                            endX,   endY,
-                            startX, startY,
-                            startX, startY_h,
-                        });
-                        break;
+                        addRectangle(
+                            startX, startY, endX - startX, lineHeight, color,
+                            0, rv
+                        );
                     }
 
-                    if (xpos + glyphWidth > contentRight) {
-                        if (selectionStarted) {
-                            endX = xpos;
-                            endY_h = yNet;
-                            endY = yNet + lineHeight;
+                    yNet += lineHeight;
+                    xpos = initialX;
+                    row++;
 
-                            cout << "\n  (cb: "
-                                << distance(tab->contentBlocks.begin(), cbIter)
-                                << ", row: " << row << ", cur: " << cursorPosition
-                                << ")\n    (" << startX << ", " << startY_h << "), ("
-                                << endX << ", " << endY_h << "), ("
-                                << endX << ", " << endY << "), ("
-                                << startX << ", " << startY_h << ")";
-
-                            vertices.insert(vertices.end(), {
-                                startX, startY_h,
-                                endX,   endY_h,
-                                endX,   endY,
-                                endX,   endY,
-                                startX, startY,
-                                startX, startY_h,
-                            });
-                        }
-
-                        yNet += lineHeight;
-                        xpos = initialX;
-                        row++;
-
-                        startX = xpos;
-                        startY_h = yNet;
-                        startY = yNet + lineHeight;
-                    }
-
-                    float ypos = yNet + glyphHeight - bearingTop + fontSize;
-
-                    if (
-                        (
-                            !selectionStarted
-                            && cursorPosition == tab->selStartCursorPosition
-                            && cbIter == firstIter
-                        )
-                        || selectionStarted && cbIter != firstIter && row == 0
-                        && cursorPosition == 0
-                    ) {
-                        selectionStarted = true;
-
-                        cout << "\n  Start (cb: "
-                            << distance(tab->contentBlocks.begin(), cbIter)
-                            << ", row: " << row << ", cur: " << cursorPosition
-                            << "), ";
-
-                        startX = xpos;
-                        startY = yNet + lineHeight;
-                        startY_h = yNet;
-                    }
-
-                    xpos += (static_cast<uint32_t>(ch.advance * fontHeightRatio) >> 6) - bearingLeft;
-                    ++cursorPosition;
+                    startX = xpos;
+                    startY = yNet;
                 }
 
-                if (selectionFinished) {
-                    break;
+                float ypos = yNet + glyphHeight - bearingTop + fontSize;
+
+                if (
+                    (
+                        !selectionStarted
+                        && cursorPosition == tab->selStartCursorPosition
+                        && cbIter == firstIter
+                    )
+                    || selectionStarted && cbIter != firstIter && row == 0
+                    && cursorPosition == 0
+                ) {
+                    selectionStarted = true;
+
+                    cout << "\nDEBUG: Selection start (cb: " << cbIndex
+                        << ", row: " << row << ", cur: " << cursorPosition
+                        << ")";
+
+                    startX = xpos;
+                    startY = yNet;
                 }
+
+                xpos += ch.advance * fontHeightRatio - bearingLeft;
+                ++cursorPosition;
             }
 
             if (selectionFinished) {
                 break;
-            } else if (selectionStarted) {
-                cout << "\n  (cb: "
-                    << distance(tab->contentBlocks.begin(), cbIter)
-                    << ", row: " << row << ", cur: " << cursorPosition
-                    << "), ";
-
-                endX = xpos;
-                endY_h = yNet;
-                endY = yNet + lineHeight;
-
-                vertices.insert(vertices.end(), {
-                    startX, startY_h,
-                    endX,   endY_h,
-                    endX,   endY,
-                    endX,   endY,
-                    startX, startY,
-                    startX, startY_h,
-                });
             }
         }
 
-        if (vertices.empty()) {
-            return;
+        if (selectionFinished) {
+            break;
+        } else if (selectionStarted) {
+            endX = xpos;
+            endY_h = yNet;
+            endY = yNet + lineHeight;
+
+            cout << "\nDEBUG: Selection 3 (cb: " << cbIndex << ", row: " << row
+                << ", cur: " << cursorPosition << ") -> (" << startX << ", "
+                << startY << ", " << endX - startX << ", " << lineHeight << ")";
+
+            addRectangle(
+                startX, startY, endX - startX, lineHeight, color, 0, rv
+            );
         }
-
-        selectionStarted = false;
-        selectionFinished = false;
-
-        if (vertices.size() > tab->selVertexCount) {
-            glDeleteVertexArrays(1, &tab->selVAO);
-            glDeleteBuffers(1, &tab->selVBO);
-
-            glGenVertexArrays(1, &tab->selVAO);
-            glBindVertexArray(tab->selVAO);
-            glGenBuffers(1, &tab->selVBO);
-            glBindBuffer(GL_ARRAY_BUFFER, tab->selVBO);
-            glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), &vertices[0], GL_STATIC_DRAW);
-            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
-            glEnableVertexAttribArray(0);
-
-            tab->selVertexCount = vertices.size();
-        } else {
-            for (int i=vertices.size(); i<tab->selVertexCount; ++i) {
-                vertices.push_back(0.0f);
-            }
-
-            glBindVertexArray(tab->selVAO);
-            glBindBuffer(GL_ARRAY_BUFFER, tab->selVBO);
-            glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(float), &vertices[0]);
-        }
-
-        tab->redrawSel = false;
     }
-
-    glBindVertexArray(tab->selVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, tab->selVBO);
-
-    glUseProgram(shaders[SHADER_CB_TEXT_HIGHLIGHT]);
-
-    glUniform1f(uniforms[U_TEXT_HL_SCROLL_OFFSET_Y], tab->scrollOffsetY);
-
-    Color textSelColor = darkTheme ? CURSOR_COLOR_DARK : CURSOR_COLOR;
-
-    glUniform4f(uniforms[U_TEXT_HL_COLOR], textSelColor.r, textSelColor.g, textSelColor.b, 0.25f);
-
-    glDrawArrays(GL_TRIANGLES, 0, tab->selVertexCount/2);
 }
 
 void cbMouseDownCallback(ContentTab* tab, float mouseX, float mouseY, Vec2 res) {
@@ -9593,8 +9512,7 @@ void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Ve
         << "\n    cursorPosition: " << tab->cursorPosition
         << "\n    textSelected: " << tab->textSelected
         << "\n    updateCursorX: " << tab->updateCursorX
-        << "\n    redrawSel: " << tab->redrawSel
-        << "\n    selVertexCount: " << tab->selVertexCount;
+        << "\n    redrawSel: " << tab->redrawSel;
     #endif
 
     tab->cbTextMouseDown = false;
@@ -9611,7 +9529,7 @@ void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Ve
 void renderCBMoveMarker(vector<RectVertex>& rv) {
     #define GET_TOP(block) block->top - 1.5f - tab->scrollOffsetY
 
-    if (highlightedContentBlock.mouseDown && cbMove.show) {
+    if (highlightedContentBlock.moveMouseDown && cbMove.show) {
         float top;
         ContentTab* tab = CURRENT_TAB;
 
