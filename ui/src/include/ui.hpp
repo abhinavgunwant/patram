@@ -804,10 +804,6 @@ struct ContentTab {
 
     uint32_t cursorVAO;
     uint32_t cursorVBO;
-    uint32_t scrollbarVAO;
-    uint32_t scrollbarVBO;
-    uint32_t scrollThumbVAO;
-    uint32_t scrollThumbVBO;
 
     uint32_t firstVisibleCBIndex;
     uint32_t visibleCBLength;

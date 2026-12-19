@@ -6154,23 +6154,19 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
         new Rope(path.filename().string()),
     });
 
-    uint32_t vao[3];
-    uint32_t vbo[3];
+    uint32_t vao;
+    uint32_t vbo;
 
     float vertices[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
-    for (int i=0; i<3; ++i) {
-        SETUP_BUFFERS_DYNAMIC(vao[i], vbo[i], vertices);
-    }
+    SETUP_BUFFERS(vao, vbo, vertices);
 
     commands.push_back(ContentCommand { CommandType::None, false, 0, 0, 0, "", });
 
     tabs.push_back(ContentTab {
         true, true, false, false, false, false, false, false, false,
-        0.0f, 0.0f, 0.0f, 0.0f,
-        1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        vao[0], vbo[0], vao[1], vbo[1], vao[2], vbo[2], 0, 0,
-        commands, extCommands, content, path
+        0.0f, 0.0f, 0.0f, 0.0f, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        vao, vbo, 0, 0, commands, extCommands, content, path
     });
 
     activeTabIndex = tabs.size() - 1;
@@ -6239,22 +6235,6 @@ void closeTab(uint32_t index) {
 
     if (tab->cursorVBO != 0) {
         glDeleteBuffers(1, &tab->cursorVBO);
-    }
-
-    if (tab->scrollbarVAO != 0) {
-        glDeleteVertexArrays(1, &tab->scrollbarVAO);
-    }
-
-    if (tab->scrollbarVAO != 0) {
-        glDeleteBuffers(1, &tab->scrollbarVBO);
-    }
-
-    if (tab->scrollThumbVAO != 0) {
-        glDeleteVertexArrays(1, &tab->scrollThumbVAO);
-    }
-
-    if (tab->scrollThumbVAO != 0) {
-        glDeleteBuffers(1, &tab->scrollThumbVBO);
     }
 
     tabs.erase(tabs.begin() + index);
