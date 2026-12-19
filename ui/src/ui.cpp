@@ -2382,6 +2382,10 @@ void setupUBO() {
         CONTENT_HIGHLIGHT_DRAG_DARK,
         CONTENT_MOVE_COLOR,
         CONTENT_MOVE_COLOR_DARK,
+        SCROLL_BAR_TRACK_COLOR,
+        SCROLL_BAR_TRACK_COLOR_DARK,
+        SCROLL_BAR_THUMB_COLOR,
+        SCROLL_BAR_THUMB_COLOR_DARK,
     };
 
     CommonUniforms c = { resolution, darkTheme };
@@ -6823,66 +6827,41 @@ inline void renderScrollbars(UIElement* elem) {
 }
 
 // NOTE: only for UIElementType::ContentContainer.
-inline void renderCBScrollbar() {
-    ContentTab* tab = &tabs[activeTabIndex];
+inline void renderCBScrollbar(vector<RectVertex>& rv) {
+    ContentTab* tab = CURRENT_TAB;
 
-    bool update = !tab->scrollbarUpdated;
+    float height = CONTENT_CONTAINER.height;
+    float top = CONTENT_CONTAINER.top;
+    float left = CONTENT_CONTAINER.left + CONTENT_CONTAINER.width
+        - SCROLL_BAR_THICKNESS;
 
-    // WARNING: side effects!
-    float top, left, bottom, right, thumbStart, thumbEnd;
-
-    if (update) {
-        // WARNING: side effects!
-        getCBScrollbarDimensions(
-            tab, top, right, bottom, left,
-            thumbStart, thumbEnd
-        );
-    }
+    float thumbStart = top + tab->scrollOffsetY / tab->maxHeight * height;
+    float thumbLen = CONTENT_CONTAINER.height / tab->maxHeight * height;
 
     #ifdef DEBUG_SCROLL_AREA
-        cout << "\nShowing vertical scrollbar. Element width: " << elem->width;
-
-        cout << "\n--> Vertical scrollbar dimensions. top: "
-            << top << ", left: " << left << ", bottom: "
-            << bottom << ", right:" << right
-            << ", thumbStart: " << thumbStart << ", thumbEnd: " << thumbEnd;
+    cout << "\nDEBUG: Rendering scrollbars: Track ("
+        << left << ", " << top << ", " << SCROLL_BAR_THICKNESS << ", "
+        << height << "), Thumb (" << left << ", " << thumbStart
+        << ", " << SCROLL_BAR_THICKNESS << ", " << thumbLen << ")";
     #endif
 
-    glBindVertexArray(tab->scrollbarVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, tab->scrollbarVBO);
+    addRectangle(
+        left, top,
+        SCROLL_BAR_THICKNESS, height,
+        darkTheme ? SCROLL_BAR_TRACK_COLOR_DARK_INDEX
+            : SCROLL_BAR_TRACK_COLOR_INDEX,
+        0,
+        rv
+    );
 
-    if (update) {
-        float vertices[] = {
-            right, bottom,
-            right, CONTENT_CONTAINER.top,
-            left, bottom,
-            left, CONTENT_CONTAINER.top,
-        };
-
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-    }
-
-    Color color = darkTheme ? SCROLL_BAR_TRACK_COLOR_DARK : SCROLL_BAR_TRACK_COLOR;
-    DRAW_RECT(tab->scrollbarVAO, color);
-
-    glBindVertexArray(tab->scrollThumbVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, tab->scrollThumbVBO);
-
-    if (update) {
-        float vertices[] = {
-            right, thumbEnd,
-            right, thumbStart,
-            left, thumbEnd,
-            left, thumbStart,
-        };
-
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-    }
-
-    color = darkTheme ? SCROLL_BAR_THUMB_COLOR_DARK: SCROLL_BAR_THUMB_COLOR;
-    DRAW_RECT(tab->scrollThumbVAO, color);
-
-    tab->scrollbarUpdated = true;
+    addRectangle(
+        left, thumbStart,
+        SCROLL_BAR_THICKNESS, thumbLen,
+        darkTheme ? SCROLL_BAR_THUMB_COLOR_DARK_INDEX
+            : SCROLL_BAR_THUMB_COLOR_INDEX,
+        0,
+        rv
+    );
 }
 
 inline void recalculateCBCursor() {
@@ -7305,12 +7284,6 @@ void renderElement(
             float width = elem.width;
             float height = elem.height;
 
-            bool showScrollbar = tab->maxHeight > elem.height;
-
-            if (showScrollbar) {
-                width -= SCROLL_BAR_THICKNESS;
-            }
-
             glScissor(elem.left, resolution.y - elem.top - elem.height, width, height);
             glEnable(GL_SCISSOR_TEST);
 
@@ -7436,6 +7409,10 @@ void renderElement(
 
             if (grInfo.redraw) {
                 renderCBTextSelection(tab, rva);
+
+                if (tab->maxHeight > elem.height) {
+                    renderCBScrollbar(rva);
+                }
             }
 
             drawLines(grInfo.line, lv, grInfo.redraw);
@@ -7525,10 +7502,6 @@ void renderElement(
             }
 
             glDisable(GL_SCISSOR_TEST);
-
-            if (showScrollbar) {
-                renderCBScrollbar();
-            }
 
             if (!grInfo.imageLoaded) {
                 grInfo.redraw = false;
@@ -11786,28 +11759,6 @@ void getScrollbarDimensions(
         float barWidth = thumbEnd - thumbStart;
 
         thumbEnd = left + width;
-        thumbStart = thumbEnd - barWidth;
-    }
-}
-
-void getCBScrollbarDimensions(
-    ContentTab* tab,
-    float& top, float& right, float& bottom, float& left,
-    float& thumbStart, float& thumbEnd
-) {
-    float height = CONTENT_CONTAINER.height;
-    top = CONTENT_CONTAINER.top;
-    right = CONTENT_CONTAINER.left + CONTENT_CONTAINER.width;
-    left = right - SCROLL_BAR_THICKNESS;
-    bottom = top + height;
-
-    thumbStart = top + tab->scrollOffsetY / tab->maxHeight * height;
-    thumbEnd = thumbStart + CONTENT_CONTAINER.height / tab->maxHeight * height;
-
-    if (thumbEnd > top + height) {
-        float barWidth = thumbEnd - thumbStart;
-
-        thumbEnd = top + height;
         thumbStart = thumbEnd - barWidth;
     }
 }

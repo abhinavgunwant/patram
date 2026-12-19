@@ -161,6 +161,10 @@
 #define CONTENT_HIGHLIGHT_DRAG_DARK_INDEX   35
 #define CONTENT_MOVE_COLOR_INDEX            36
 #define CONTENT_MOVE_COLOR_DARK_INDEX       37
+#define SCROLL_BAR_TRACK_COLOR_INDEX        38
+#define SCROLL_BAR_TRACK_COLOR_DARK_INDEX   39
+#define SCROLL_BAR_THUMB_COLOR_INDEX        40
+#define SCROLL_BAR_THUMB_COLOR_DARK_INDEX   41
 
 #define EXPLORER_CONTEXT_MENU_PADDING               4
 
@@ -1095,11 +1099,6 @@ void getScrollbarDimensions(
 
 uint8_t getCBFontSize(ContentBlockType cbType);
 Vec2 getCBVerticalMargins(ContentBlockType cbType);
-
-void getCBScrollbarDimensions(
-    ContentTab* tab, float& top, float& right, float& bottom, float& left,
-    float& thumbStart, float& thumbEnd
-);
 
 SelectionData getCBTextCursorFromScreenCoords(float mouseX, float mouseY, Vec2 resolution);
 SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up);
