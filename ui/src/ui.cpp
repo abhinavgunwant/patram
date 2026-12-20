@@ -6134,9 +6134,13 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
 
     commands.push_back(ContentCommand { CommandType::None, false, 0, 0, 0, "", });
 
+    if (tabs.capacity() == 0) {
+        tabs.reserve(8);
+    }
+
     tabs.push_back(ContentTab {
         false, false, false,
-        0.0f, 0.0f, 0.0f, 0.0f, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0.0f, 0.0f, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         commands, extCommands, content, path
     });
 
@@ -6883,7 +6887,6 @@ void updateCBCursor(ContentTab* tab, SelectionData sd) {
     }
 
     tab->cursorPosition = sd.cursorPosition;
-    tab->lastCursorTime = TIME();
     tab->cursorRow = sd.row;
     tab->cursorCBIndex = sd.cursorCBIndex;
 
@@ -10270,8 +10273,6 @@ void cbKeypressType(ContentTab* tab, string text) {
         });
         tab->cursorPosition += text.length();
     }
-
-    tab->lastCursorTime = static_cast<float>(glfwGetTime());
 
     REDRAW_CB();
 }

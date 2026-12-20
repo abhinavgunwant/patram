@@ -777,8 +777,6 @@ struct ContentTab {
     bool cbTextMouseDown;
     bool contentUpdated;
 
-    float lastCursorTime;
-    float lastScrolled;
     float scrollOffsetY;
     float maxHeight;
 
@@ -787,7 +785,6 @@ struct ContentTab {
     uint32_t cursorPosition;
     uint32_t initialCursorPosition;
     uint32_t initialCBIndex;
-
     uint32_t selStartCBIndex;
     uint32_t selStartCursorPosition;
     uint32_t selEndCBIndex;
