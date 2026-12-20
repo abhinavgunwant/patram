@@ -996,7 +996,6 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                         CONTENT_CONTAINER.active = true;
 
                         ContentTab* tab = CURRENT_TAB;
-                        tab->redrawCursor = true;
                         REDRAW_CB();
                         updateWindowTitle();
                     }
@@ -1260,30 +1259,12 @@ void resizeCallback(GLFWwindow* window, int width, int height) {
     Vec2 cursor = Vec2(mouseX, mouseY);
 
     if (CONTENT_CONTAINER.show && !tabs.empty()) {
-        grInfo.redraw = true;
+        REDRAW_CB();
         recalculateContentWidth();
 
         ContentTab* tab = CURRENT_TAB;
 
-        tab->redrawCursor = true;
-
-        if (tab->textSelected) {
-            tab->redrawSel = true;
-        }
-
-        if (tab->showCursor) {
-            tab->redrawCursor = true;
-        }
-
-        tab->scrollbarUpdated = false;
-
         adjustTabOffset();
-
-        if (tabs.size() > 1) {
-            for (auto tabIter = tabs.begin(); tabIter != tabs.end(); ++tabIter) {
-                (*tabIter).scrollbarUpdated = false;
-            }
-        }
     }
 
     hideContextMenus();
@@ -1487,8 +1468,6 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
 
                             tab->cursorCBIndex = sd.cursorCBIndex;
                             tab->cursorPosition = sd.cursorPosition;
-                            tab->updateCursorX = true;
-                            tab->redrawSel = true;
                             updateCBCursor(tab, sd);
                         }
                     }
@@ -1520,10 +1499,6 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
 
             recalculateLayout(&ROOT_CONTAINER);
             recalculateContentWidth();
-
-            if (!tabs.empty()) {
-                CURRENT_TAB->redrawCursor = true;
-            }
         }
         return;
     }
@@ -1702,15 +1677,9 @@ void scrollCallback(GLFWwindow * window, double xOffset, double yOffset) {
                     tab->scrollOffsetY = tab->maxHeight - CONTENT_CONTAINER.height;
                 }
 
-                if (tab->showCursor) {
-                    tab->redrawCursor = true;
-                }
-
-                tab->scrollbarUpdated = false;
-
                 REDRAW_CB();
 
-                tab->updated = true;
+                tab->contentUpdated = true;
 
                 cout << "\nDEBUG: ON SCROLL: tab->scrollOffsetY: " << tab->scrollOffsetY;
                 break;
@@ -2056,12 +2025,12 @@ void setupTabs(vector<TextVertex>& textVertices, vector<TextVertex>& xVertices) 
         string tabtext = tab.filePath.filename().string();
 
         if (tabtext.length() > 24) {
-            if (tab.updated) {
+            if (tab.contentUpdated) {
                 tabtext = tabtext.substr(0, 23) + "*...";
             } else {
                 tabtext = tabtext.substr(0, 24) + "...";
             }
-        } else if (tab.updated) {
+        } else if (tab.contentUpdated) {
             tabtext += "*";
         }
 
@@ -2234,7 +2203,7 @@ void deleteActiveExplorerNode() {
                 filesystem::path rel = filesystem::relative(parentPath, p);
 
                 if (!error && rel == ".") {
-                    if ((*itr).updated) {
+                    if ((*itr).contentUpdated) {
                         errorTitle = "Cannot delete folder!";
                         errorMessage = "Some notes contained in this folder have unsaved changes. Save/discard all unsaved work on these notes before deleting.";
                         activeTabIndex = i;
@@ -2248,7 +2217,7 @@ void deleteActiveExplorerNode() {
                 parentPath = parentPath.parent_path();
             }
         } else if ((*itr).filePath == p) {
-            if (!error && (*itr).updated) {
+            if (!error && (*itr).contentUpdated) {
                 activeTabIndex = i;
 
                 if (ent == ExplorerNodeType::Folder) {
@@ -2887,7 +2856,7 @@ void cbKeyCallback(int key, int action, int mod) {
         #define INCR_CURSOR() if (tab->cursorPosition < cb->rope->length()) { tab->cursorPosition++; }
         #define DECR_CURSOR() if (tab->cursorPosition > 0) { tab->cursorPosition--; }
         #define CUR_POS tab->cursorPosition
-        #define UPDATE() tab->lastCursorTime = static_cast<float>(glfwGetTime()); tab->redrawCursor = true
+        #define UPDATE() REDRAW_CB(); globalCursor.time = TIME();
         #define UNSELECT() tab->textSelected = false;\
             tab->selStartCBIndex = 0;\
             tab->selStartCursorPosition = 0;\
@@ -2899,7 +2868,7 @@ void cbKeyCallback(int key, int action, int mod) {
                 if (tab->textSelected) {
                     UNSELECT();
                 } else {
-                    tab->showCursor = false;
+                    globalCursor.show = false;
                 }
                 break;
 
@@ -3041,8 +3010,6 @@ void cbKeyCallback(int key, int action, int mod) {
                             --tab->cursorPosition;
                         }
                     }
-
-                    tab->redrawSel = true;
                 } else {
                     UNSELECT();
 
@@ -3057,7 +3024,6 @@ void cbKeyCallback(int key, int action, int mod) {
                     }
                 }
 
-                tab->updateCursorX = true;
                 UPDATE();
                 break;
 
@@ -3201,8 +3167,6 @@ void cbKeyCallback(int key, int action, int mod) {
                         tab->selEndCBIndex = tab->cursorCBIndex;
                         tab->initialCBIndex = tab->cursorCBIndex;
                     }
-
-                    tab->redrawSel = true;
                 } else {
                     UNSELECT();
 
@@ -3218,7 +3182,6 @@ void cbKeyCallback(int key, int action, int mod) {
                     }
                 }
 
-                tab->updateCursorX = true;
                 UPDATE();
                 break;
 
@@ -3295,8 +3258,6 @@ void cbKeyCallback(int key, int action, int mod) {
                                 tab->initialCBIndex = tab->cursorCBIndex;
                             }
                         }
-
-                        tab->redrawSel = true;
                     } else {
                         UNSELECT();
                     }
@@ -3387,11 +3348,7 @@ void cbKeyCallback(int key, int action, int mod) {
 
                             tab->cursorCBIndex = sd.cursorCBIndex;
                             tab->cursorPosition = sd.cursorPosition;
-                            tab->updateCursorX = true;
-                            tab->redrawSel = true;
                         }
-
-                        tab->redrawSel = true;
                     } else {
                         UNSELECT();
                     }
@@ -3425,18 +3382,15 @@ void cbKeyCallback(int key, int action, int mod) {
                 #endif
 
                 processCBCommand(BASIC_CMD(CommandType::NewLine));
-                tab->redrawCursor = true;
                 break;
 
             case GLFW_KEY_END:
                 CUR_POS = static_cast<uint32_t>(cb->rope->length());
-                tab->updateCursorX = true;
                 UPDATE();
                 break;
 
             case GLFW_KEY_HOME:
                 CUR_POS = 0;
-                tab->updateCursorX = true;
                 UPDATE();
                 break;
 
@@ -3464,7 +3418,6 @@ void cbKeyCallback(int key, int action, int mod) {
                     SelectionData sd = getCBTextCursorVertical(tab, true, true);
                     updateCBCursor(tab, sd);
 
-                    tab->scrollbarUpdated = false;
                     highlightedContentBlock.show = false;
                     UPDATE();
                 }
@@ -3496,7 +3449,6 @@ void cbKeyCallback(int key, int action, int mod) {
                     SelectionData sd = getCBTextCursorVertical(tab, true, false);
                     updateCBCursor(tab, sd);
 
-                    tab->scrollbarUpdated = false;
                     highlightedContentBlock.show = false;
                     UPDATE();
                 }
@@ -3700,7 +3652,6 @@ void cbKeyCallback(int key, int action, int mod) {
                     tab->selEndCursorPosition = len;
                     tab->selStartCBIndex = tab->cursorCBIndex;
                     tab->selEndCBIndex = tab->cursorCBIndex;
-                    tab->redrawSel = true;
                     tab->cursorPosition = len;
                 } else if (capsLck || shift) { TYPE("A"); } else { TYPE("a"); }
 
@@ -4822,8 +4773,8 @@ SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up) {
         tab->cursorRow,
         0,
         tab->cursorCBIndex,
-        static_cast<float>(tab->cursorX),
-        static_cast<float>(tab->cursorY),
+        static_cast<float>(globalCursor.x),
+        static_cast<float>(globalCursor.y),
         0,
         SelectionCBPosition::Current,
     };
@@ -4941,7 +4892,7 @@ SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up) {
             if (row == sd.row || page && up) {
                 foundRow = true;
 
-                if (xpos <= tab->cursorX && xpos + (glyphWidth/2) >= tab->cursorX) {
+                if (xpos <= globalCursor.x && xpos + (glyphWidth/2) >= globalCursor.x) {
                     cout << "\n2: xpos: " << xpos << ", ypos: " << ypos;
 
                     uint32_t cursorCBIndex;
@@ -4967,7 +4918,7 @@ SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up) {
                         .height = static_cast<uint16_t>(fontSize - h),
                         .cbPos = sd.cbPos,
                     };
-                } else if (xpos + (glyphWidth/2) <= tab->cursorX && xpos_plus_w >= tab->cursorX) {
+                } else if (xpos + (glyphWidth/2) <= globalCursor.x && xpos_plus_w >= globalCursor.x) {
                     cout << "\n3: xpos: " << xpos << ", ypos: " << ypos;
 
                     uint32_t cursorCBIndex;
@@ -4993,7 +4944,7 @@ SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up) {
                         .height = static_cast<uint16_t>(fontSize - h),
                         .cbPos = sd.cbPos,
                     };
-                } else if (xpos_plus_w >= tab->cursorX) {
+                } else if (xpos_plus_w >= globalCursor.x) {
                     cout << "\n4: xpos: " << xpos << ", ypos: " << ypos;
 
                     uint32_t cursorCBIndex;
@@ -5209,7 +5160,7 @@ void saveFile() {
 
     fout.close();
 
-    tab->updated = false;
+    tab->contentUpdated = false;
     REDRAW_UI();
 }
 
@@ -5242,7 +5193,7 @@ void newNote(filesystem::path p) {
         CONTENT_BLOCK_VISIBLE, 0,
         0.0f, 0.0f, 0.0f, 1, 0, new Rope()
     });
-    tab->updated = true;
+    tab->contentUpdated = true;
     REDRAW_UI();
 
     TAB_BAR.show = true;
@@ -6181,19 +6132,12 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
         new Rope(path.filename().string()),
     });
 
-    uint32_t vao;
-    uint32_t vbo;
-
-    float vertices[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-
-    SETUP_BUFFERS(vao, vbo, vertices);
-
     commands.push_back(ContentCommand { CommandType::None, false, 0, 0, 0, "", });
 
     tabs.push_back(ContentTab {
-        true, true, false, false, false, false, false, false, false,
+        false, false, false,
         0.0f, 0.0f, 0.0f, 0.0f, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        vao, vbo, 0, 0, commands, extCommands, content, path
+        commands, extCommands, content, path
     });
 
     activeTabIndex = tabs.size() - 1;
@@ -6206,6 +6150,8 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
     }
     activeElement = &CONTENT_CONTAINER;
     CONTENT_CONTAINER.active = true;
+    globalCursor.show = true;
+    REDRAW_CB();
     REDRAW_UI();
 }
 
@@ -6256,14 +6202,6 @@ void closeTab(uint32_t index) {
         }
     }
 
-    if (tab->cursorVAO != 0) {
-        glDeleteVertexArrays(1, &tab->cursorVAO);
-    }
-
-    if (tab->cursorVBO != 0) {
-        glDeleteBuffers(1, &tab->cursorVBO);
-    }
-
     tabs.erase(tabs.begin() + index);
 
     if (activeTabIndex >= tabs.size() && activeTabIndex > 0) {
@@ -6281,8 +6219,11 @@ void closeTab(uint32_t index) {
     }
 
     updateWindowTitle();
-    grInfo.redraw = true;
     setupWelcomeScreen();
+
+    globalCursor.show = false;
+
+    REDRAW_CB();
     REDRAW_UI();
 }
 
@@ -6419,10 +6360,6 @@ inline void toggleExplorer() {
 
     if (MAIN_CONTAINER.show) {
         highlightedContentBlock.show = false;
-
-        if (CONTENT_CONTAINER.show) {
-            CURRENT_TAB->redrawCursor = true;
-        }
 
         recalculateLayout(&MAIN_CONTAINER);
         recalculateContentWidth();
@@ -6889,18 +6826,42 @@ inline void recalculateCBCursor() {
     updateCBCursor(CURRENT_TAB, sd);
 }
 
-void updateCBCursor(ContentTab* tab, SelectionData sd) {
-    tab->showCursor = true;
-    tab->redrawCursor = true;
+void redrawCBCursor (ContentTab* tab) {
+    if (activeElement == &CONTENT_CONTAINER) {
+        SelectionData sd = getCBTextCursor(resolution);
 
-    tab->cursorY = static_cast<uint16_t>(sd.y) + (static_cast<uint16_t>(sd.height) >> 1);
+        #ifdef DEBUG_TEXT
+        cout << "\nDEBUG: Updating text cursor";
+        #endif
+
+        if (globalCursor.show && !tab->textSelected) {
+            globalCursor.layer = 0;
+            float height;
+
+            if (tab->cursorCBIndex < tab->contentBlocks.size()) {
+                height = LINE_HEIGHT(getCBFontSize(
+                    tab->contentBlocks[tab->cursorCBIndex].type
+                ));
+            } else {
+                height = sd.height;
+            }
+
+            globalCursor.x = sd.x;
+            globalCursor.y = sd.y - globalCursor.height - tab->scrollOffsetY;
+
+            updateTextCursor(globalCursor, sd.x, sd.y - height - tab->scrollOffsetY, height);
+        }
+    }
+}
+
+void updateCBCursor(ContentTab* tab, SelectionData sd) {
+    if (activeElement == &CONTENT_CONTAINER) {
+        globalCursor.show = true;
+    }
 
     if (sd.y - tab->scrollOffsetY > CONTENT_CONTAINER.height + CONTENT_CONTAINER.top) {
         tab->scrollOffsetY = sd.y - CONTENT_CONTAINER.height - CONTENT_CONTAINER.top;
         highlightedContentBlock.show = false;
-        tab->scrollbarUpdated = true;
-
-        uint32_t startIndex = (static_cast<int64_t>(tab->cursorCBIndex) - 64) > 0 ? tab->cursorCBIndex - 64 : 0;
 
         REDRAW_CB();
     } else if (sd.y - sd.height - tab->scrollOffsetY < CONTENT_CONTAINER.top && sd.y != 0 && sd.height != 0) {
@@ -6908,29 +6869,27 @@ void updateCBCursor(ContentTab* tab, SelectionData sd) {
         if (tab->scrollOffsetY < 0) {
             tab->scrollOffsetY = 0;
         }
-        tab->scrollbarUpdated = true;
-
-        uint32_t startIndex = (static_cast<int64_t>(tab->cursorCBIndex) - 64) > 0 ? tab->cursorCBIndex - 64 : 0;
-
         REDRAW_CB();
     } else if (tab->cursorCBIndex == 0 && tab->scrollOffsetY != 0) {
         tab->scrollOffsetY = 0;
-        tab->scrollbarUpdated = true;
         REDRAW_CB();
     }
 
-    if (tab->cursorCBIndex < tab->contentBlocks.size()) {
-        grInfo.redraw = true;
-    }
-
-    if (sd.cursorCBIndex < tab->contentBlocks.size()) {
-        grInfo.redraw = true;
+    if (
+        tab->cursorCBIndex < tab->contentBlocks.size()
+        || sd.cursorCBIndex < tab->contentBlocks.size()
+    ) {
+        REDRAW_CB();
     }
 
     tab->cursorPosition = sd.cursorPosition;
     tab->lastCursorTime = TIME();
     tab->cursorRow = sd.row;
     tab->cursorCBIndex = sd.cursorCBIndex;
+
+    float height = LINE_HEIGHT(getCBFontSize(tab->contentBlocks[tab->cursorCBIndex].type));
+
+    updateTextCursor(globalCursor, sd.x, sd.y - height - tab->scrollOffsetY, height);
 }
 
 void render() {
@@ -7089,6 +7048,8 @@ void updateTextCursor(Cursor& c, float x, float y, float height) {
         x - 1, y + height, 0, 0, 0, 0, colorIndex, 0,
         x + 1, y + height, 0, 0, 0, 0, colorIndex, 0,
     };
+
+    c.time = TIME();
 
     glBindVertexArray(c.vao);
     glBindBuffer(GL_ARRAY_BUFFER, c.vbo);
@@ -7311,7 +7272,7 @@ void renderElement(
 
             uint32_t offset = 0;
 
-            if (!tab->updated && tab->firstVisibleCBIndex != 0) {
+            if (!tab->contentUpdated && tab->firstVisibleCBIndex != 0) {
                 offset = tab->firstVisibleCBIndex;
                 i = offset;
             }
@@ -7429,6 +7390,7 @@ void renderElement(
 
             if (grInfo.redraw) {
                 renderCBTextSelection(tab, rva);
+                redrawCBCursor(tab);
 
                 if (tab->maxHeight > elem.height) {
                     renderCBScrollbar(rva);
@@ -7465,61 +7427,6 @@ void renderElement(
             }
 
             tab->visibleCBLength = i - tab->firstVisibleCBIndex + 1;
-
-            if (tab->redrawCursor) {
-                SelectionData sd = getCBTextCursor(resolution);
-
-                if (tab->updateCursorX) {
-                    tab->cursorX = static_cast<uint16_t>(sd.x);
-                    tab->updateCursorX = false;
-                }
-                tab->cursorY = static_cast<uint16_t>(sd.y) + (static_cast<uint16_t>(sd.height) >> 1);
-                tab->cursorRow = sd.row;
-
-                #ifdef DEBUG_TEXT
-                cout << "\nSetting cursor dimensions (redraw): " << sd.x + 1 << ", "
-                    << sd.y - sd.height << "; " << sd.x + 1 << ", " << sd.y << "; " << sd.x
-                    << ", " << sd.y - sd.height << "; " << sd.x << ", " << sd.y;
-                #endif
-
-                if (tab->showCursor && !tab->textSelected) {
-                    float height;
-
-                    if (tab->cursorCBIndex < tab->contentBlocks.size()) {
-                        height = LINE_HEIGHT(getCBFontSize(
-                            tab->contentBlocks[tab->cursorCBIndex].type
-                        ));
-                    } else {
-                        height = sd.height;
-                    }
-
-                    float vertices[] = {
-                        sd.x + 1.0f, sd.y - height - tab->scrollOffsetY,
-                        sd.x + 1.0f, sd.y - tab->scrollOffsetY,
-                        sd.x - 1.0f, sd.y - height - tab->scrollOffsetY,
-                        sd.x - 1.0f, sd.y - tab->scrollOffsetY,
-                    };
-
-                    glBindVertexArray(tab->cursorVAO);
-                    glBindBuffer(GL_ARRAY_BUFFER, tab->cursorVBO);
-                    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-                }
-
-                tab->redrawCursor = false;
-            }
-
-            if (tab->showCursor && !tab->textSelected) {
-                glBindVertexArray(tab->cursorVAO);
-
-                glUseProgram(shaders[SHADER_TEXT_CURSOR]);
-
-                Color color = darkTheme ? CURSOR_COLOR_DARK : CURSOR_COLOR;
-
-                glUniform4f(uniforms[U_TEXT_CURSOR_COLOR], color.r, color.g, color.b, color.a);
-                glUniform1f(uniforms[U_TEXT_CURSOR_TIME], TIME() - tab->lastCursorTime);
-
-                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-            }
 
             glDisable(GL_SCISSOR_TEST);
 
@@ -9004,7 +8911,6 @@ inline bool renderContentBlock(
 
                     if (cirqr.loaded) {
                         cb->height = cirqr.height;
-                        tab->redrawCursor = true;
                     }
                 }
             }
@@ -9230,7 +9136,6 @@ inline bool renderContentBlock(
         #endif
 
         tab->maxHeight = cb->top + cb->height;
-        tab->scrollbarUpdated = false;
         rerenderUI = true;
     }
 
@@ -9474,8 +9379,6 @@ void cbMouseDownCallback(ContentTab* tab, float mouseX, float mouseY, Vec2 res) 
             << ", col: " << sd.col << ", cursorCBIndex: " << sd.cursorCBIndex;
     #endif
 
-    tab->updateCursorX = true;
-
     if (
         tab->textSelected
         && (
@@ -9492,7 +9395,6 @@ void cbMouseDownCallback(ContentTab* tab, float mouseX, float mouseY, Vec2 res) 
         tab->selStartCursorPosition = 0;
         tab->selEndCBIndex = 0;
         tab->selEndCursorPosition = 0;
-        tab->redrawSel = true;
     }
 
     tab->initialCursorPosition = sd.cursorPosition;
@@ -9513,9 +9415,7 @@ void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Ve
         << "\n    selEndCursorPosition: " << tab->selEndCursorPosition
         << "\n    cursorCBIndex: " << tab->cursorCBIndex
         << "\n    cursorPosition: " << tab->cursorPosition
-        << "\n    textSelected: " << tab->textSelected
-        << "\n    updateCursorX: " << tab->updateCursorX
-        << "\n    redrawSel: " << tab->redrawSel;
+        << "\n    textSelected: " << tab->textSelected;
     #endif
 
     tab->cbTextMouseDown = false;
@@ -10372,7 +10272,6 @@ void cbKeypressType(ContentTab* tab, string text) {
     }
 
     tab->lastCursorTime = static_cast<float>(glfwGetTime());
-    tab->redrawCursor = true;
 
     REDRAW_CB();
 }
@@ -11049,12 +10948,11 @@ void processCBCommand(ContentCommand cmd) {
     updateCBCursor(tab, getCBTextCursor(resolution));
 
     if (append) {
-        if (!tab->updated) {
+        if (!tab->contentUpdated) {
             rerenderUI = true;
-            // REDRAW_UI();
         }
 
-        tab->updated = true;
+        tab->contentUpdated = true;
 
         if (tab->currentCommand < tab->commands.size() - 1) {
             auto cmdIter = tab->commands.end() - 1;
@@ -11116,7 +11014,7 @@ void processCBCommand(ContentCommand cmd) {
 }
 
 void processCBUndo(ContentTab* tab) {
-    #define SET_CURSOR_POS(c) tab->cursorPosition = c; tab->redrawCursor = true
+    #define SET_CURSOR_POS(c) tab->cursorPosition = c
     #define CB_ROPE(cbIndex) tab->contentBlocks[cbIndex].rope
 
     if (tab->currentCommand == 0) { return; }
@@ -11171,7 +11069,6 @@ void processCBUndo(ContentTab* tab) {
 
             tab->cursorCBIndex = cmd->startCBIndex;
             tab->cursorPosition = cmd->startCursorPos;
-            tab->redrawCursor = true;
 
             decrement = true;
             break;
@@ -11353,7 +11250,6 @@ void processCBUndo(ContentTab* tab) {
 
             tab->cursorCBIndex = cmd->startCBIndex;
             tab->cursorPosition = cmd->startCursorPos;
-            tab->redrawCursor = true;
             decrement = true;
 
             break;
@@ -11373,7 +11269,6 @@ void processCBUndo(ContentTab* tab) {
             }
 
             tab->cursorPosition = cmd->startCursorPos;
-            tab->redrawCursor = true;
             tab->cursorCBIndex = cmd->startCBIndex;
             decrement = true;
             break;
@@ -11512,7 +11407,6 @@ void processCBUndo(ContentTab* tab) {
                     break;
             }
 
-            tab->redrawCursor = true;
             decrement = true;
 
             break;
@@ -11561,7 +11455,6 @@ void processCBRedo(ContentTab* tab) {
         case CommandType::Type: {
             append = processCBTypeCommand(tab, cmd, cb, false);
             tab->cursorPosition = cmd->startCursorPos + cmd->str.length();
-            tab->redrawCursor = true;
             break;
         }
 
@@ -11585,7 +11478,7 @@ void processCBRedo(ContentTab* tab) {
         ++tab->currentCommand;
     }
 
-    tab->updated = true;
+    tab->contentUpdated = true;
 
     #undef CONCAT
     #undef PROC

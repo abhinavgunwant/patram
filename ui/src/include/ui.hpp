@@ -773,15 +773,9 @@ struct ContentBlockBounds {
 };
 
 struct ContentTab {
-    bool showCursor;
-    bool redrawCursor;
     bool textSelected;
-    bool redrawSel;
-    bool showScrollbar;
-    bool scrollbarUpdated;
-    bool updateCursorX;
     bool cbTextMouseDown;
-    bool updated;
+    bool contentUpdated;
 
     float lastCursorTime;
     float lastScrolled;
@@ -800,12 +794,7 @@ struct ContentTab {
     uint32_t selEndCursorPosition;
 
     uint32_t cursorRow;
-    uint16_t cursorX;
-    uint16_t cursorY;
     uint32_t currentCommand;
-
-    uint32_t cursorVAO;
-    uint32_t cursorVBO;
 
     uint32_t firstVisibleCBIndex;
     uint32_t visibleCBLength;
@@ -980,6 +969,7 @@ inline bool updateElementDimensionsAccordingToPreferences(UIElement* elem);
 void recalculateLayout(UIElement * elem);
 void recalculateContentWidth();
 void recalculateCBCursor();
+void redrawCBCursor(ContentTab* tab);
 void updateCBCursor(ContentTab* tab, SelectionData sd);
 void render();
 void updateTextCursor(Cursor& c, float x, float y, float height);
