@@ -292,12 +292,6 @@ extern bool darkTheme;
 extern float contentLeft;
 extern float contentRight;
 
-struct HighlightedContentBlock;
-struct ContentBlockMoveMarker;
-
-extern HighlightedContentBlock highlightedContentBlock;
-extern ContentBlockMoveMarker cbMove;
-
 extern GLFWwindow* window;
 extern bool minimized;
 extern bool focused;
@@ -753,20 +747,6 @@ struct Cursor {
     RenderInfo selection;
 };
 
-struct HighlightedContentBlock {
-    uint32_t cbIndex;
-
-    bool show;
-    bool moveMouseDown;
-    bool showContentMenu;
-};
-
-struct ContentBlockMoveMarker {
-    uint32_t targetIndex;
-
-    bool show;
-};
-
 struct ContentBlockBounds {
     uint32_t start;
     uint32_t end;
@@ -803,14 +783,23 @@ struct ContentTab {
 };
 
 struct TabsDisplay {
-    bool recalcOffset;
     float totalX;
     float xOffset;
     float activeX;
     float activeWidth;
 };
 
-extern TabsDisplay tabsDisplay;
+struct ContentInfo {
+    bool showMoveMarker;
+    bool showHLCB;
+    bool showContentMenu;
+    bool moveMouseDown;
+
+    uint32_t hlCBIndex;
+    uint32_t mmTargetIndex;
+
+    TabsDisplay td;
+};
 
 enum class ExplorerNodeType: uint8_t {
     Folder          = 0b00000010,

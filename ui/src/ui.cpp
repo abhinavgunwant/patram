@@ -142,12 +142,9 @@ bool rerenderUI = false;
 float contentLeft = CONTENT_HORIZONTAL_MARGIN;
 float contentRight = 530.0f;
 
-HighlightedContentBlock highlightedContentBlock = { 0 };
-
-ContentBlockMoveMarker cbMove = { 0, false };
+ContentInfo cInfo = { 0 };
 
 vector<ContentTab> tabs;
-TabsDisplay tabsDisplay;
 uint8_t activeTabIndex;
 UIElement* activeElement = nullptr;
 uint16_t windowHeight;
@@ -850,9 +847,9 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                         break;
 
                     case BoundSourceType::ContentBlockMove:
-                        highlightedContentBlock.show = true;
-                        highlightedContentBlock.moveMouseDown = true;
-                        highlightedContentBlock.cbIndex = b.source.cb.index;
+                        cInfo.showHLCB = true;
+                        cInfo.moveMouseDown = true;
+                        cInfo.hlCBIndex = b.source.cb.index;
                         // Note: passthrough to below case is intended
                     case BoundSourceType::ContentBlock: {
                         if (
@@ -860,9 +857,9 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                             || b.source.cb.tabIndex != activeTabIndex
                             || b.source.cb.index >= tabs[activeTabIndex].contentBlocks.size()
                         ) {
-                            highlightedContentBlock.show = false;
-                            highlightedContentBlock.moveMouseDown = false;
-                            highlightedContentBlock.cbIndex = 0;
+                            cInfo.showHLCB = false;
+                            cInfo.moveMouseDown = false;
+                            cInfo.hlCBIndex = 0;
                             return;
                         }
 
@@ -874,8 +871,7 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                         ContentTab* tab = CURRENT_TAB;
                         tab->textSelected = false;
 
-                        if (!highlightedContentBlock.moveMouseDown) {
-
+                        if (!cInfo.moveMouseDown) {
                             tab->activeCBIndex = b.source.cb.index;
                             tab->cursorCBIndex = b.source.cb.index;
 
@@ -1090,11 +1086,11 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                 return;
             }
 
-            if (highlightedContentBlock.show && highlightedContentBlock.moveMouseDown) {
+            if (cInfo.showHLCB && cInfo.moveMouseDown) {
                 cout << "\nHighlighted content block RELEASE target: ";
 
-                if (cbMove.targetIndex > 0 && cbMove.targetIndex < CURRENT_TAB->contentBlocks.size()) {
-                    cout << tabs[activeTabIndex].contentBlocks[cbMove.targetIndex].rope->text.substr(0, 10);
+                if (cInfo.mmTargetIndex > 0 && cInfo.mmTargetIndex < CURRENT_TAB->contentBlocks.size()) {
+                    cout << tabs[activeTabIndex].contentBlocks[cInfo.mmTargetIndex].rope->text.substr(0, 10);
                 } else {
                     cout << "NULL";
                 }
@@ -1103,15 +1099,15 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                     CommandType::MoveContentBlock,
                     false,
                     0,
-                    cbMove.targetIndex,
-                    highlightedContentBlock.cbIndex,
+                    cInfo.mmTargetIndex,
+                    cInfo.hlCBIndex,
                     ""
                 });
 
                 REDRAW_CB();
 
-                highlightedContentBlock.show = false;
-                highlightedContentBlock.moveMouseDown = false;
+                cInfo.showHLCB = false;
+                cInfo.moveMouseDown = false;
 
                 hideCBMoveMarker();
                 return;
@@ -1247,7 +1243,7 @@ void resizeCallback(GLFWwindow* window, int width, int height) {
         recalculateLayout(&ROOT_CONTAINER); // TODO: get rid of this!
     }
 
-    highlightedContentBlock.show = false;
+    cInfo.showHLCB = false;
 
     resolution = Vec2(width, height);
     CommonUniforms c = { resolution, darkTheme };
@@ -1351,9 +1347,9 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                     return;
                 }
 
-                if (highlightedContentBlock.moveMouseDown) {
-                    cbMove.targetIndex = b.source.cb.index + 1;
-                    cbMove.show = true;
+                if (cInfo.moveMouseDown) {
+                    cInfo.mmTargetIndex = b.source.cb.index + 1;
+                    cInfo.showMoveMarker = true;
 
                     if (mouseY > resolution.y - 50.0f) {
                         float newScrollOffset = (50.0f - resolution.y + mouseY)/10 + tab->scrollOffsetY;
@@ -1375,15 +1371,15 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                         REDRAW_CB();
                     }
                 } else {
-                    bool oldShow = highlightedContentBlock.show;
-                    uint32_t oldIndex = highlightedContentBlock.cbIndex;
+                    bool oldShow = cInfo.showHLCB;
+                    uint32_t oldIndex = cInfo.hlCBIndex;
 
                     // TODO: Make sure the cursor is not over a scrollbar.
-                    highlightedContentBlock.show = true;
-                    highlightedContentBlock.cbIndex = b.source.cb.index;
+                    cInfo.showHLCB = true;
+                    cInfo.hlCBIndex = b.source.cb.index;
                     tab->activeCBIndex = b.source.cb.index;
 
-                    if (oldShow == false || oldIndex != highlightedContentBlock.cbIndex) {
+                    if (oldShow == false || oldIndex != cInfo.hlCBIndex) {
                         REDRAW_CB();
                     }
 
@@ -1597,7 +1593,7 @@ void scrollCallback(GLFWwindow * window, double xOffset, double yOffset) {
         cout << "\nScroll callback: xOffset: " << xOffset << ", yOffset: " << yOffset;
     #endif
 
-    highlightedContentBlock.show = false;
+    cInfo.showHLCB = false;
     UIElement* elem = getElementFromScreenCoords(&ROOT_CONTAINER, mouseX, mouseY);
 
     if (elem != nullptr) {
@@ -2035,13 +2031,13 @@ void setupTabs(vector<TextVertex>& textVertices, vector<TextVertex>& xVertices) 
         }
 
         if (i == activeTabIndex) {
-            tabsDisplay.activeX = x;
+            cInfo.td.activeX = x;
         }
 
         x += TAB_HORIZONTAL_PADDING;
 
         x += appendTextVertices(
-            x - tabsDisplay.xOffset, verticalPadding, tabtext, 0, textIndex,
+            x - cInfo.td.xOffset, verticalPadding, tabtext, 0, textIndex,
             16, textVertices
         ).width;
 
@@ -2061,7 +2057,7 @@ void setupTabs(vector<TextVertex>& textVertices, vector<TextVertex>& xVertices) 
         x += TAB_HORIZONTAL_PADDING;
 
         if (i == activeTabIndex) {
-            tabsDisplay.activeWidth = x - prevX;
+            cInfo.td.activeWidth = x - prevX;
         }
 
         uiMouseEvents.bounds.push_back(Bounds {
@@ -2072,7 +2068,7 @@ void setupTabs(vector<TextVertex>& textVertices, vector<TextVertex>& xVertices) 
         ++i;
     }
 
-    tabsDisplay.totalX = x;
+    cInfo.td.totalX = x;
 
     if (x > windowWidth - 2 * TAB_BAR_HEIGHT && TAB_BAR.totalChildren == 0) {
         float vertices[8] = { 0 };
@@ -3418,7 +3414,7 @@ void cbKeyCallback(int key, int action, int mod) {
                     SelectionData sd = getCBTextCursorVertical(tab, true, true);
                     updateCBCursor(tab, sd);
 
-                    highlightedContentBlock.show = false;
+                    cInfo.showHLCB = false;
                     UPDATE();
                 }
                 break;
@@ -3449,7 +3445,7 @@ void cbKeyCallback(int key, int action, int mod) {
                     SelectionData sd = getCBTextCursorVertical(tab, true, false);
                     updateCBCursor(tab, sd);
 
-                    highlightedContentBlock.show = false;
+                    cInfo.showHLCB = false;
                     UPDATE();
                 }
                 break;
@@ -6043,13 +6039,13 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
     }
 
     if (
-        cbMove.targetIndex > 1
-        && cbMove.targetIndex < tab->contentBlocks.size()
+        cInfo.mmTargetIndex > 1
+        && cInfo.mmTargetIndex < tab->contentBlocks.size()
     ) {
-        if (cbMove.targetIndex == oldIndex && newIndex < oldIndex) {
-            tab->cursorCBIndex = cbMove.targetIndex - 1;
+        if (cInfo.mmTargetIndex == oldIndex && newIndex < oldIndex) {
+            tab->cursorCBIndex = cInfo.mmTargetIndex - 1;
         } else {
-            tab->cursorCBIndex = cbMove.targetIndex;
+            tab->cursorCBIndex = cInfo.mmTargetIndex;
         }
     }
 
@@ -6164,19 +6160,20 @@ void closeCurrentTab() {
 }
 
 void adjustTabOffset() {
-    tabsDisplay.recalcOffset = false;
-    float totalWidth = TAB_BAR.left + tabsDisplay.totalX + 2 * TAB_BAR_HEIGHT;
+    float totalWidth = TAB_BAR.left + cInfo.td.totalX + 2 * TAB_BAR_HEIGHT;
+    float oldXOffset = cInfo.td.xOffset;
 
     if (totalWidth > windowWidth) {
-        if (totalWidth - tabsDisplay.xOffset < windowWidth) {
-            tabsDisplay.xOffset = totalWidth - windowWidth;
-            REDRAW_UI();
+        if (totalWidth - cInfo.td.xOffset < windowWidth) {
+            cInfo.td.xOffset = totalWidth - windowWidth;
         }
-        return;
+    } else {
+        cInfo.td.xOffset = 0.0f;
     }
 
-    tabsDisplay.xOffset = 0.0f;
-    REDRAW_UI();
+    if (cInfo.td.xOffset != oldXOffset) {
+        REDRAW_UI();
+    }
 }
 
 void closeTab(uint32_t index) {
@@ -6218,8 +6215,6 @@ void closeTab(uint32_t index) {
         TAB_BAR.show = false;
         CONTENT_CONTAINER.show = false;
         activeElement = nullptr;
-    } else {
-        tabsDisplay.recalcOffset = true;
     }
 
     updateWindowTitle();
@@ -6363,7 +6358,7 @@ inline void toggleExplorer() {
     #endif
 
     if (MAIN_CONTAINER.show) {
-        highlightedContentBlock.show = false;
+        cInfo.showHLCB = false;
 
         recalculateLayout(&MAIN_CONTAINER);
         recalculateContentWidth();
@@ -6865,7 +6860,7 @@ void updateCBCursor(ContentTab* tab, SelectionData sd) {
 
     if (sd.y - tab->scrollOffsetY > CONTENT_CONTAINER.height + CONTENT_CONTAINER.top) {
         tab->scrollOffsetY = sd.y - CONTENT_CONTAINER.height - CONTENT_CONTAINER.top;
-        highlightedContentBlock.show = false;
+        cInfo.showHLCB = false;
 
         REDRAW_CB();
     } else if (sd.y - sd.height - tab->scrollOffsetY < CONTENT_CONTAINER.top && sd.y != 0 && sd.height != 0) {
@@ -8198,9 +8193,9 @@ void renderElement(
                 setupTabs(uiTextLayer0, uiIconLayer);
 
                 addRectangle(
-                    tabsDisplay.activeX - tabsDisplay.xOffset,
+                    cInfo.td.activeX - cInfo.td.xOffset,
                     0.0f,
-                    tabsDisplay.activeWidth,
+                    cInfo.td.activeWidth,
                     TAB_BAR_HEIGHT,
                     darkTheme ? ROOT_BG_DARK_INDEX : ROOT_BG_INDEX,
                     0,
@@ -8211,7 +8206,7 @@ void renderElement(
             glDisable(GL_SCISSOR_TEST);
 
             if (
-                tabsDisplay.totalX > windowWidth - 2 * TAB_BAR_HEIGHT
+                cInfo.td.totalX > windowWidth - 2 * TAB_BAR_HEIGHT
                 && elem.children != nullptr
                 && elem.totalChildren
             ) {
@@ -8250,9 +8245,7 @@ void renderElement(
                 );
             }
 
-            if (tabsDisplay.recalcOffset) {
-                adjustTabOffset();
-            }
+            adjustTabOffset();
 
             break;
         }
@@ -9148,14 +9141,11 @@ inline bool renderContentBlock(
 void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv) {
     ContentTab* tab = CURRENT_TAB;
 
-    if (
-        !highlightedContentBlock.show
-        || highlightedContentBlock.cbIndex >= tab->contentBlocks.size()
-    ) {
+    if (!cInfo.showHLCB || cInfo.hlCBIndex >= tab->contentBlocks.size()) {
         return;
     }
 
-    ContentBlock cb = tab->contentBlocks[highlightedContentBlock.cbIndex];
+    ContentBlock cb = tab->contentBlocks[cInfo.hlCBIndex];
 
     float iconHeight = LINE_HEIGHT(16);
 
@@ -9435,17 +9425,17 @@ void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Ve
 void renderCBMoveMarker(vector<RectVertex>& rv) {
     #define GET_TOP(block) block->top - 1.5f - tab->scrollOffsetY
 
-    if (highlightedContentBlock.moveMouseDown && cbMove.show) {
+    if (cInfo.moveMouseDown && cInfo.showMoveMarker) {
         float top;
         ContentTab* tab = CURRENT_TAB;
 
-        if (cbMove.targetIndex == 0 || cbMove.targetIndex >= tab->contentBlocks.size()) {
+        if (cInfo.mmTargetIndex == 0 || cInfo.mmTargetIndex >= tab->contentBlocks.size()) {
             uint32_t index = tab->contentBlocks.size() - 1;
             ContentBlock* last = &tab->contentBlocks[index];
 
             top = GET_TOP(last) + last->height;
         } else {
-            ContentBlock* block = &tab->contentBlocks[cbMove.targetIndex - 1];
+            ContentBlock* block = &tab->contentBlocks[cInfo.mmTargetIndex - 1];
             top = GET_TOP(block) + block->height;
         }
 
@@ -9941,8 +9931,8 @@ void removeOldCBImages(std::stop_token stopToken) {
 }
 
 void hideCBMoveMarker() {
-    cbMove.targetIndex = 0;
-    cbMove.show = false;
+    cInfo.mmTargetIndex = 0;
+    cInfo.showMoveMarker = false;
 }
 
 inline void updateCBTypeForBounds(
