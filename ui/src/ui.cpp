@@ -183,8 +183,8 @@ bool dialogOpen = false;
 
 float mouseX = 25000;
 float mouseY = 25000;
-float mouseDownX = 25000;
-float mouseDownY = 25000;
+
+Vec2 mouse1DownCoords = { 0.0f, 0.0f };
 
 uint32_t untitledNotes = 0;
 uint32_t untitledFolders = 0;
@@ -817,8 +817,8 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                 cout << "\nMouse button 1 pressed";
             #endif
             mouse1Down = true;
-            mouseDownX = mouseX;
-            mouseDownY = mouseY;
+            mouse1DownCoords.x = mouseX;
+            mouse1DownCoords.y = mouseY;
 
             if (updateMouseDownEvents(mouseX, mouseY, cbmei)) { REDRAW_CB(); }
             if (updateMouseDownEvents(mouseX, mouseY, uiMouseEvents)) { rerenderUI = true; }
@@ -1301,6 +1301,33 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
 
     if (updateMouseHoverEvents(xpos, ypos, cbmei)) { REDRAW_CB(); }
     if (updateMouseHoverEvents(xpos, ypos, uiMouseEvents)) { rerenderUI = true; }
+
+    if (cbmei.mouseDown && cbmei.clickBounds.type == BoundSourceType::ScrollThumb) {
+        if (
+            mouse1DownCoords.y >= cbmei.clickBounds.y1
+            && mouse1DownCoords.y <= cbmei.clickBounds.y2
+        ) {
+            float diff = mouseY - mouse1DownCoords.y;
+
+            ContentTab* tab = CURRENT_TAB;
+
+            float heightRatio = CONTENT_CONTAINER.height / tab->maxHeight;
+            float thumbStart = CONTENT_CONTAINER.top + tab->scrollOffsetY * heightRatio;
+            thumbStart += diff;
+            tab->scrollOffsetY = (thumbStart - CONTENT_CONTAINER.top) / heightRatio;
+
+            if (tab->scrollOffsetY + CONTENT_CONTAINER.height > tab->maxHeight) {
+                tab->scrollOffsetY = tab->maxHeight - CONTENT_CONTAINER.height;
+            } else if (tab->scrollOffsetY < 0) {
+                tab->scrollOffsetY = 0;
+            }
+
+            mouse1DownCoords.y += diff;
+            cbmei.clickBounds.y1 += diff;
+            cbmei.clickBounds.y2 += diff;
+            REDRAW_CB();
+        }
+    }
 
     if (cbmei.hover) {
         Bounds b = cbmei.hoverBounds;
@@ -6810,13 +6837,12 @@ inline void renderScrollbars(UIElement* elem) {
 inline void renderCBScrollbar(vector<RectVertex>& rv) {
     ContentTab* tab = CURRENT_TAB;
 
-    float height = CONTENT_CONTAINER.height;
+    float heightRatio = CONTENT_CONTAINER.height / tab->maxHeight;
     float top = CONTENT_CONTAINER.top;
-    float left = CONTENT_CONTAINER.left + CONTENT_CONTAINER.width
-        - SCROLL_BAR_THICKNESS;
+    float left = windowWidth - SCROLL_BAR_THICKNESS;
 
-    float thumbStart = top + tab->scrollOffsetY / tab->maxHeight * height;
-    float thumbLen = CONTENT_CONTAINER.height / tab->maxHeight * height;
+    float thumbLen = heightRatio * CONTENT_CONTAINER.height;
+    float thumbStart = top + tab->scrollOffsetY * heightRatio;
 
     #ifdef DEBUG_SCROLL_AREA
     cout << "\nDEBUG: Rendering scrollbars: Track ("
@@ -6827,10 +6853,10 @@ inline void renderCBScrollbar(vector<RectVertex>& rv) {
 
     addRectangle(
         left, top,
-        SCROLL_BAR_THICKNESS, height,
+        SCROLL_BAR_THICKNESS, CONTENT_CONTAINER.height,
         darkTheme ? SCROLL_BAR_TRACK_COLOR_DARK_INDEX
             : SCROLL_BAR_TRACK_COLOR_INDEX,
-        0,
+        static_cast<uint8_t>(SCROLL_BAR_THICKNESS/2),
         rv
     );
 
@@ -6839,9 +6865,23 @@ inline void renderCBScrollbar(vector<RectVertex>& rv) {
         SCROLL_BAR_THICKNESS, thumbLen,
         darkTheme ? SCROLL_BAR_THUMB_COLOR_DARK_INDEX
             : SCROLL_BAR_THUMB_COLOR_INDEX,
-        0,
+        static_cast<uint8_t>(SCROLL_BAR_THICKNESS/2),
         rv
     );
+
+    cbmei.bounds.push_back({
+        left, thumbStart, left + SCROLL_BAR_THICKNESS, thumbStart + thumbLen,
+        0,
+        BoundSourceType::ScrollThumb, true, true,
+        BoundSource { .tabIndex = activeTabIndex }
+    });
+
+    cbmei.bounds.push_back({
+        left, top, left + SCROLL_BAR_THICKNESS, top + CONTENT_CONTAINER.height,
+        0,
+        BoundSourceType::ScrollTrack, true, true,
+        BoundSource { .tabIndex = activeTabIndex }
+    });
 }
 
 inline void recalculateCBCursor() {

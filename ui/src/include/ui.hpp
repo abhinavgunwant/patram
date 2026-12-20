@@ -315,6 +315,8 @@ enum class BoundSourceType : uint8_t {
     TabClose,
     Link,
     ExplorerElement,
+    ScrollTrack,
+    ScrollThumb,
 };
 
 union BoundSource {
