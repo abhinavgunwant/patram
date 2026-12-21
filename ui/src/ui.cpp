@@ -6825,34 +6825,6 @@ inline void recalculateCBCursor() {
     updateCBCursor(CURRENT_TAB, sd);
 }
 
-void redrawCBCursor (ContentTab* tab) {
-    if (activeElement == &CONTENT_CONTAINER) {
-        SelectionData sd = getCBTextCursor(resolution);
-
-        #ifdef DEBUG_TEXT
-        cout << "\nDEBUG: Updating text cursor";
-        #endif
-
-        if (globalCursor.show && !tab->textSelected) {
-            globalCursor.layer = 0;
-            float height;
-
-            if (tab->cursorCBIndex < tab->contentBlocks.size()) {
-                height = LINE_HEIGHT(getCBFontSize(
-                    tab->contentBlocks[tab->cursorCBIndex].type
-                ));
-            } else {
-                height = sd.height;
-            }
-
-            globalCursor.x = sd.x;
-            globalCursor.y = sd.y - globalCursor.height - tab->scrollOffsetY;
-
-            updateTextCursor(globalCursor, sd.x, sd.y - height - tab->scrollOffsetY, height);
-        }
-    }
-}
-
 void updateCBCursor(ContentTab* tab, SelectionData sd) {
     if (activeElement == &CONTENT_CONTAINER) {
         globalCursor.show = true;
@@ -7388,7 +7360,7 @@ void renderElement(
 
             if (grInfo.redraw) {
                 renderCBTextSelection(tab, rva);
-                redrawCBCursor(tab);
+                updateCBCursor(tab, getCBTextCursor(resolution));
 
                 if (tab->maxHeight > elem.height) {
                     renderCBScrollbar(rva);

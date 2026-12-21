@@ -955,7 +955,6 @@ inline bool updateElementDimensionsAccordingToPreferences(UIElement* elem);
 void recalculateLayout(UIElement * elem);
 void recalculateContentWidth();
 void recalculateCBCursor();
-void redrawCBCursor(ContentTab* tab);
 void updateCBCursor(ContentTab* tab, SelectionData sd);
 void render();
 void updateTextCursor(Cursor& c, float x, float y, float height);
