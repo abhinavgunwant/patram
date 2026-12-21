@@ -564,7 +564,7 @@ inline bool getCharParams(
     return true;
 }
 
-void drawTextBuffers(
+void renderTextBuffers(
     uint32_t& vao,
     uint32_t& vbo,
     uint32_t& bufferSize,

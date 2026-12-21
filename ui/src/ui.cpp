@@ -2724,7 +2724,7 @@ void enterRenderLoop() {
                 ++newFps;
             }
 
-            drawTextBuffers(
+            renderTextBuffers(
                 grInfo.fps.vao,
                 grInfo.fps.vbo,
                 grInfo.fps.bufferSize,
@@ -5844,7 +5844,7 @@ void renderTooltip() {
 
     vector<TextVertex> _;
 
-    drawTextBuffers(
+    renderTextBuffers(
         tooltip.txt.vao, tooltip.txt.vbo, tooltip.txt.bufferSize,
         tooltip.txt.numVertices, _, 1.0f, false
     );
@@ -6944,7 +6944,7 @@ void render() {
         renderTextSelection(globalCursor);
     }
 
-    drawTextBuffers(
+    renderTextBuffers(
         grInfo.uiTextLayer0.vao,
         grInfo.uiTextLayer0.vbo,
         grInfo.uiTextLayer0.bufferSize,
@@ -6954,7 +6954,7 @@ void render() {
         grInfo.redrawUI
     );
 
-    drawTextBuffers(
+    renderTextBuffers(
         grInfo.uiIconLayer.vao,
         grInfo.uiIconLayer.vbo,
         grInfo.uiIconLayer.bufferSize,
@@ -6977,7 +6977,7 @@ void render() {
         renderTextSelection(globalCursor);
     }
 
-    drawTextBuffers(
+    renderTextBuffers(
         grInfo.uiTextLayer1.vao,
         grInfo.uiTextLayer1.vbo,
         grInfo.uiTextLayer1.bufferSize,
@@ -7264,7 +7264,7 @@ void renderElement(
                 addRectangle(0, 0, 0, 0, 0, 0, rva);
                 appendCharVertices(0, 0, CHAR_EMPTY, 0, iconVertices);
 
-                renderContentBlockHighlight(iconVertices, rva);
+                drawContentBlockHighlight(iconVertices, rva);
             }
 
             bool visible = false;
@@ -7317,10 +7317,10 @@ void renderElement(
                         }
                     }
 
-                    renderCBMoveMarker(rva);
+                    drawCBMoveMarker(rva);
                 }
 
-                if (renderContentBlock(
+                if (drawContentBlock(
                     tab, itr, currentBoundType, currentBoundY,
                     currentBoundHeight, currentBoundActive, resolution,
                     cursor, i, table, iconVertices, textVertices, rva
@@ -7337,7 +7337,7 @@ void renderElement(
                 }
 
                 if (renderBounds) {
-                    renderContentBlockBounds(
+                    drawContentBlockBounds(
                         startBlock,
                         boundType,
                         currentBoundY,
@@ -7359,7 +7359,7 @@ void renderElement(
             }
 
             if (grInfo.redraw) {
-                renderCBTextSelection(tab, rva);
+                drawCBTextSelection(tab, rva);
                 updateCBCursor(tab, getCBTextCursor(resolution));
 
                 if (tab->maxHeight > elem.height) {
@@ -7371,7 +7371,7 @@ void renderElement(
 
             drawRectangles(grInfo.rect, rva, grInfo.redraw);
 
-            drawTextBuffers(
+            renderTextBuffers(
                 grInfo.icon.vao,
                 grInfo.icon.vbo,
                 grInfo.icon.bufferSize,
@@ -7382,7 +7382,7 @@ void renderElement(
                 iconTextureID
             );
 
-            drawTextBuffers(
+            renderTextBuffers(
                 grInfo.text.vao,
                 grInfo.text.vbo,
                 grInfo.text.bufferSize,
@@ -8314,7 +8314,7 @@ inline void setCBDimensions(vector<ContentBlock>::iterator cb, bool first, bool 
     }
 }
 
-void renderContentBlockBounds(
+void drawContentBlockBounds(
     ContentBlock start,
     ContentBlockType currentBoundType,
     float currentBoundY,
@@ -8606,7 +8606,7 @@ void renderContentBlockBounds(
     }
 }
 
-inline ContentFragmentRenderResult renderContentFragment(
+inline ContentFragmentRenderResult drawContentFragment(
     float& x,
     float& y,
     MarkdownFragment fragment,
@@ -8755,7 +8755,7 @@ inline ContentFragmentRenderResult renderContentFragment(
     return { 0 };
 }
 
-inline bool renderContentBlock(
+inline bool drawContentBlock(
     ContentTab* tab,
     vector<ContentBlock>::iterator cb,
     ContentBlockType currentBoundType,
@@ -9030,7 +9030,7 @@ inline bool renderContentBlock(
                     !boundMd.fragments.empty()
                     && currentBoundType != ContentBlockType::TableRow
                 ) {
-                    ContentFragmentRenderResult res = renderContentFragment(
+                    ContentFragmentRenderResult res = drawContentFragment(
                         x, y, boundMd.fragments[0], *cb, index, iconVertices,
                         textVertices, rva
                     );
@@ -9055,7 +9055,7 @@ inline bool renderContentBlock(
                 }
             } else {
                 for (MarkdownFragment frag: md.fragments) {
-                    ContentFragmentRenderResult res = renderContentFragment(
+                    ContentFragmentRenderResult res = drawContentFragment(
                         x, y, frag, *cb, index, iconVertices, textVertices, rva
                     );
 
@@ -9110,7 +9110,7 @@ inline bool renderContentBlock(
     return visible;
 }
 
-void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv) {
+void drawContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv) {
     ContentTab* tab = CURRENT_TAB;
 
     if (!cInfo.showHLCB || cInfo.hlCBIndex >= tab->contentBlocks.size()) {
@@ -9147,7 +9147,7 @@ void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVerte
     );
 }
 
-void renderCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
+void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
     if (!tab->textSelected) {
         return;
     }
@@ -9394,7 +9394,7 @@ void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Ve
     }
 }
 
-void renderCBMoveMarker(vector<RectVertex>& rv) {
+void drawCBMoveMarker(vector<RectVertex>& rv) {
     #define GET_TOP(block) block->top - 1.5f - tab->scrollOffsetY
 
     if (cInfo.moveMouseDown && cInfo.showMoveMarker) {

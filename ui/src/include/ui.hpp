@@ -975,7 +975,7 @@ void renderElement(
 );
 Vec2 getActiveContentDimensions();
 void setCBDimensions(vector<ContentBlock>::iterator cb, bool first, bool calculateHeight);
-void renderContentBlockBounds(
+void drawContentBlockBounds(
     ContentBlock start,
     ContentBlockType currentBoundType,
     float currentBoundY,
@@ -986,7 +986,7 @@ void renderContentBlockBounds(
     vector<RectVertex>& rva,
     vector<LineVertex>& lv
 );
-ContentFragmentRenderResult renderContentFragment(
+ContentFragmentRenderResult drawContentFragment(
     float& x,
     float& y,
     MarkdownFragment fragment,
@@ -996,7 +996,7 @@ ContentFragmentRenderResult renderContentFragment(
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva
 );
-bool renderContentBlock(
+bool drawContentBlock(
     ContentTab* tab,
     vector<ContentBlock>::iterator cb,
     ContentBlockType currentBoundType,
@@ -1011,11 +1011,11 @@ bool renderContentBlock(
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva
 );
-inline void renderContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv);
-void renderCBTextSelection(ContentTab* tab, vector<RectVertex>& rv);
+inline void drawContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv);
+void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv);
 void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
-void renderCBMoveMarker(vector<RectVertex>& rv);
+void drawCBMoveMarker(vector<RectVertex>& rv);
 uint16_t addCBImage(string location, uint16_t id = 0);
 void loadCBImages();
 CBImageRenderQueueResult queueImageForRender(float x, float y, uint32_t imageID);
