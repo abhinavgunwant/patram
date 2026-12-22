@@ -35,10 +35,17 @@ The build uses cmake's `find_package()` to find these libraries.
     cmake --build .
     ```
 
-    **Note:** You might want to pass your own `CMAKE_MODULE_PATH` with
+    **Note:**
+    1. You might want to pass your own `CMAKE_MODULE_PATH` with
     `Find####.cmake` files if you have setup your libraries in custom locations
     as: `cmake -DCMAKE_MODULE_PATH=<your-module-path> .` instead of the first
     command listed above.
+
+    2. To create release build, run:
+    ```bash
+    cmake --build . --config Release
+    ```
+    instead of the second command above.
 
 The executable file: `<patram-dir>/core/Debug/patram.exe`.
 
