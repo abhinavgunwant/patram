@@ -60,27 +60,38 @@ inline filesystem::path getHomeDirectoryPath() {
 }
 
 string getPatramDirectory() {
-    string homeDir = getHomeDirectory();
-    string separator = string(1, filesystem::path::preferred_separator);
-
-    if (!homeDir.empty()) {
-        #ifdef _WIN32
-            return homeDir + separator + "AppData" + separator + "Roaming" + separator + "patram";
-        #endif
-
-        #ifdef __linux__
-            return homeDir + "/.local/share/patram";
-        #endif
-    }
-
-    return "patram";
+    return getPatramDirectoryPath().string();
 }
 
 inline filesystem::path getPatramDirectoryPath() {
-    return filesystem::path(getPatramDirectory());
+    filesystem::path home = getHomeDirectoryPath();
+
+    if (!home.empty()) {
+        #ifdef _WIN32
+            return home / "AppData" / "Roaming" / "patram";
+        #elif __linux__
+            return home / ".local" / "share" / "patram";
+        #endif
+    }
+
+    return home;
 }
 
-filesystem::path getLogPath() { return getPatramDirectoryPath() / "logs"; }
+inline filesystem::path getPatramStatePath() {
+    filesystem::path home = getHomeDirectoryPath();
+
+    if (!home.empty()) {
+        #ifdef _WIN32
+            return home / "AppData" / "Local" / "patram";
+        #elif __linux__
+            return home / ".local" / "state" / "patram";
+        #endif
+    }
+
+    return home;
+}
+
+filesystem::path getLogPath() { return getPatramStatePath() / "logs"; }
 
 string getCacheDirectory() {
     string home = getHomeDirectory();
@@ -458,6 +469,81 @@ vector<VaultIndexEntry> getVaultContent(string vaultName) {
     return index;
 }
 
+SessionData readLastSessionFile() {
+    SessionData sd = { 0 };
+    ifstream f;
+
+    f.open(getPatramStatePath() / "session" / ".lsi", ios::in | ios::binary);
+
+    if (!f.is_open()) {
+        cerr << "\nERROR: Cannot open last session file.";
+        return sd;
+    }
+
+    f.seekg(0, ios::end);
+    size_t fileLen = f.tellg();
+    f.seekg(0, ios::beg);
+
+    uint8_t* bytes = new uint8_t[fileLen];
+    uint16_t ver;
+    uint32_t index = 4;
+
+    f.read((char *) bytes, fileLen);
+
+    memcpy(&ver, bytes + index, 2);
+
+    if (
+        bytes[0] == MAGIC_1 && bytes[1] == MAGIC_2 && bytes[2] == MAGIC_3
+        && bytes[3] == MAGIC_4_LS && ver == LAST_SESSION_FILE_VERSION
+    ) {
+        uint32_t ati;
+        uint32_t tabCount;
+
+        index += 2;
+
+        memcpy(&sd.tabCount, bytes + index, 4);
+
+        index += 4;
+
+        memcpy(&sd.activeTabIndex, bytes + index, 4);
+
+        index += 4;
+
+        if (sd.tabCount > 0) {
+            sd.tabs.reserve(sd.tabCount);
+
+            for (uint32_t i=0; i<sd.tabCount; ++i) {
+                SessionTab st = { 0 };
+                uint32_t len;
+                st.saved = bytes[index];
+                ++index;
+
+                memcpy(&len, bytes + index, 4);
+                index += 4;
+
+                st.path = string(bytes + index, bytes + index + len);
+                index += len;
+
+                memcpy(&len, bytes + index, 4);
+                index += 4;
+
+                if (len > 0) {
+                    st.tempPath = string(bytes + index, bytes + index + len);
+                    index += len;
+                }
+
+                sd.tabs.push_back(st);
+            }
+        }
+    }
+
+    delete[] bytes;
+
+    f.close();
+
+    return sd;
+}
+
 void createCacheDirectory() {
     filesystem::create_directories(getCacheDirectory());
 }
@@ -627,6 +713,67 @@ void createFolder(filesystem::path p) {
     } catch (const filesystem::filesystem_error e) {
         cout << "\nERROR: " << e.what();
     }
+}
+
+void createLastSessionFile(SessionData sd) {
+    uint8_t buf_2[2];
+    uint8_t buf_4[4];
+
+    vector<uint8_t> bytes;
+    bytes.reserve(1024);
+
+    filesystem::path session = getPatramStatePath() / "session";
+
+    if (!dirExists(session)) {
+        createFolder(session);
+    }
+
+    ofstream f;
+    f.open(session / ".lsi", ios::out | ios::binary);
+
+    if (!f.is_open()) {
+        cerr << "\nERROR: Couldn't create the last session file.";
+        return;
+    }
+
+    bytes.push_back(MAGIC_1);
+    bytes.push_back(MAGIC_2);
+    bytes.push_back(MAGIC_3);
+    bytes.push_back(MAGIC_4_LS);
+
+    uint16_t ver = LAST_SESSION_FILE_VERSION;
+
+    memcpy(buf_2, &ver, 2);
+    bytes.insert(bytes.end(), buf_2, buf_2 + 2);
+
+    memcpy(buf_4, &sd.tabCount, 4);
+    bytes.insert(bytes.end(), buf_4, buf_4 + 4);
+
+    memcpy(buf_4, &sd.activeTabIndex, 4);
+    bytes.insert(bytes.end(), buf_4, buf_4 + 4);
+
+    for (SessionTab st: sd.tabs) {
+        bytes.push_back(st.saved);
+        uint32_t len = st.path.length();
+
+        memcpy(buf_4, &len, 4);
+        bytes.insert(bytes.end(), buf_4, buf_4 + 4);
+
+        bytes.insert(bytes.end(), st.path.c_str(), st.path.c_str() + len);
+
+        len = st.tempPath.length();
+
+        memcpy(buf_4, &len, 4);
+        bytes.insert(bytes.end(), buf_4, buf_4 + 4);
+
+        if (len) {
+            bytes.insert(bytes.end(), st.tempPath.c_str(), st.tempPath.c_str() + len);
+        }
+    }
+
+    f.write((const char*)&bytes[0], bytes.size());
+
+    f.close();
 }
 
 FileDialogResult openFileDialog(GLFWwindow* window, string title, FileDialogMode mode) {

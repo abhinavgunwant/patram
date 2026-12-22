@@ -20,11 +20,13 @@ using namespace std;
 #define MAGIC_4_FI                  0x01 // last word for font information
 #define MAGIC_4_VINFO               0x02 // last word for vault information
 #define MAGIC_4_VI                  0x03 // last word for vault index
+#define MAGIC_4_LS                  0x04
 
 #define CACHE_INDEX_FILE_VERSION        0
 #define FONT_INFORMATION_FILE_VERSION   0
 #define VAULT_INFORMATION_FILE_VERSION  0
 #define VAULT_INDEX_FILE_VERSION        0
+#define LAST_SESSION_FILE_VERSION       0
 
 #define FONT_ATLAS_FILE_NAME_PREFIX     "fa"
 #define FONT_ATLAS_FILE_NAME_EXT        ".png"
@@ -71,11 +73,25 @@ enum class LocationType {
     Invalid,
 };
 
+struct SessionTab {
+    bool saved;
+    string path;
+    string tempPath;
+};
+
+struct SessionData {
+    uint32_t tabCount;
+    uint32_t activeTabIndex;
+    vector<SessionTab> tabs;
+};
+
 filesystem::path getHomeDirectoryPath();
 string getHomeDirectory();
 
 filesystem::path getPatramDirectoryPath();
 string getPatramDirectory();
+
+filesystem::path getPatramStatePath();
 
 filesystem::path getLogPath();
 
@@ -112,6 +128,8 @@ vector<VaultIndexEntry> getVaultIndex(string vaultName);
 void setVaultIndex(string vaultName, vector<VaultIndexEntry>);
 vector<VaultIndexEntry> getVaultContent(string vaultName);
 
+SessionData readLastSessionFile();
+
 void createCacheDirectory();
 void createCacheIndex(vector<string> fontFilePaths);
 void createVaultInfoFile(string vaultName, string password);
@@ -121,6 +139,7 @@ void renameFile(filesystem::path oldPath, filesystem::path newPath);
 void deleteNode(filesystem::path p);
 void createNote(filesystem::path p);
 void createFolder(filesystem::path p);
+void createLastSessionFile(SessionData sd);
 
 FileDialogResult openFileDialog(GLFWwindow* window, string title, FileDialogMode mode);
 

@@ -1675,7 +1675,7 @@ void scrollCallback(GLFWwindow * window, double xOffset, double yOffset) {
 
                 REDRAW_CB();
 
-                tab->contentUpdated = true;
+                tab->saved = false;
 
                 cout << "\nDEBUG: ON SCROLL: tab->scrollOffsetY: " << tab->scrollOffsetY;
                 break;
@@ -2021,12 +2021,12 @@ void setupTabs(vector<TextVertex>& textVertices, vector<TextVertex>& xVertices) 
         string tabtext = tab.filePath.filename().string();
 
         if (tabtext.length() > 24) {
-            if (tab.contentUpdated) {
+            if (!tab.saved) {
                 tabtext = tabtext.substr(0, 23) + "*...";
             } else {
                 tabtext = tabtext.substr(0, 24) + "...";
             }
-        } else if (tab.contentUpdated) {
+        } else if (!tab.saved) {
             tabtext += "*";
         }
 
@@ -2199,7 +2199,7 @@ void deleteActiveExplorerNode() {
                 filesystem::path rel = filesystem::relative(parentPath, p);
 
                 if (!error && rel == ".") {
-                    if ((*itr).contentUpdated) {
+                    if (!itr->saved) {
                         errorTitle = "Cannot delete folder!";
                         errorMessage = "Some notes contained in this folder have unsaved changes. Save/discard all unsaved work on these notes before deleting.";
                         activeTabIndex = i;
@@ -2213,7 +2213,7 @@ void deleteActiveExplorerNode() {
                 parentPath = parentPath.parent_path();
             }
         } else if ((*itr).filePath == p) {
-            if (!error && (*itr).contentUpdated) {
+            if (!error && !itr->saved) {
                 activeTabIndex = i;
 
                 if (ent == ExplorerNodeType::Folder) {
@@ -2596,7 +2596,7 @@ void setupUI(bool isDarkTheme, Arena& arena, uint8_t* pngData) {
     FLOATING_CONTAINER.preferences->horizontalAlign = UIAlignment::None;
 
     #ifdef DEBUG_TEST_NOTE_TAB
-    newTab("Test note title");
+    newTab("Test note title", false);
 
     updateWindowTitle();
 
@@ -2652,6 +2652,18 @@ void setupUI(bool isDarkTheme, Arena& arena, uint8_t* pngData) {
     #ifdef DEBUG_CONTENT_BLOCKS
         printContentBlocks(0);
     #endif
+
+    SessionData sd = readLastSessionFile();
+
+    if (sd.tabCount > 0) {
+        tabs.reserve(sd.tabCount);
+
+        for (SessionTab st : sd.tabs) {
+            openFile(false, st.path, st.tempPath);
+        }
+
+        activeTabIndex = sd.activeTabIndex;
+    }
 
     explorerLoadThread.join();
 }
@@ -2763,6 +2775,8 @@ void enterRenderLoop() {
 
     removeOldCBImagesWorker.request_stop();
     removeOldCBImagesWorker.join();
+
+    saveSession();
 }
 
 void defaultKeyCallback(UIElement* elem, int key, int action, int mod) {
@@ -3692,7 +3706,7 @@ void cbKeyCallback(int key, int action, int mod) {
             case GLFW_KEY_P: if (capsLck || shift) { TYPE("P"); } else { TYPE("p"); } break;
             case GLFW_KEY_Q: if (capsLck || shift) { TYPE("Q"); } else { TYPE("q"); } break;
             case GLFW_KEY_R: if (capsLck || shift) { TYPE("R"); } else { TYPE("r"); } break;
-            case GLFW_KEY_S: if (ctrl) { saveFile(); } else if (capsLck || shift) { TYPE("S"); } else { TYPE("s"); } break;
+            case GLFW_KEY_S: if (ctrl) { saveFile(CURRENT_TAB); } else if (capsLck || shift) { TYPE("S"); } else { TYPE("s"); } break;
             case GLFW_KEY_T: if (capsLck || shift) { TYPE("T"); } else { TYPE("t"); } break;
             case GLFW_KEY_U: if (capsLck || shift) { TYPE("U"); } else { TYPE("u"); } break;
             case GLFW_KEY_V:
@@ -5056,7 +5070,7 @@ vector<ContentBlock>::iterator getLastVisibleCB(ContentTab* tab) {
     return lastVisibleIter;
 }
 
-void openFile(bool openDialog, filesystem::path p) {
+void openFile(bool openDialog, filesystem::path p, filesystem::path temp) {
     filesystem::path path;
     string fileName;
 
@@ -5088,12 +5102,14 @@ void openFile(bool openDialog, filesystem::path p) {
                 return;
             }
         }
-        vector<string> lines = readFileText(path);
+
+        bool isSavedFile = temp.empty();
+        vector<string> lines = readFileText(isSavedFile ? path : temp);
 
         if (lines.empty()) {
             newNote(path);
         } else {
-            newTab(path);
+            newTab(path, isSavedFile);
 
             ContentTab* tab = &tabs[activeTabIndex];
 
@@ -5131,20 +5147,55 @@ void openFile(bool openDialog, filesystem::path p) {
     }
 }
 
-void saveFile() {
-    ContentTab* tab = CURRENT_TAB;
+filesystem::path saveFile(ContentTab* tab, bool temp) {
+    filesystem::path p;
+
+    if (temp) {
+        auto systemTime = chrono::system_clock::now();
+        auto local = chrono::current_zone()->to_local(systemTime);
+        string formattedTime = format("{:%Y-%m-%d-%H-%M-%S}", local);
+
+        uint32_t count = 0;
+        string fileName = "";
+        string fileNamePrefix = "";
+        filesystem::path sessionPath = getPatramStatePath() / "session";
+
+        if (tab->filePath.empty()) {
+            fileNamePrefix = "temp" + formattedTime;
+            p = sessionPath / fileNamePrefix;
+        } else {
+            fileNamePrefix = tab->filePath.filename().string();
+            p = sessionPath / fileNamePrefix;
+
+            if (filesystem::exists(p)) {
+                fileNamePrefix += formattedTime;
+                p = sessionPath / fileNamePrefix;
+            }
+        }
+
+        fileNamePrefix += "--";
+
+        while (filesystem::exists(p)) {
+            ++count;
+            fileName = fileNamePrefix + format("%10d", count);
+            p = getPatramStatePath() / "session" / fileName;
+        }
+    } else {
+        p = tab->filePath;
+    }
 
     if (tab->filePath.empty()) {
         FileDialogResult fdr = openFileDialog(window, "Save", FileDialogMode::Save);
         if (fdr.success) {
             tab->filePath = fdr.filepath;
+            p = fdr.filepath;
         } else {
-            cout << "\nError: some error occured!";
-            return;
+            cerr << "\nError: some error occured!";
+            return "";
         }
     }
 
-    ofstream fout(tab->filePath);
+    ofstream fout(p);
 
     for (auto itr = tab->contentBlocks.begin() + 1; itr != tab->contentBlocks.end(); ++itr) {
         if (itr != tab->contentBlocks.begin() + 1) {
@@ -5156,8 +5207,14 @@ void saveFile() {
 
     fout.close();
 
-    tab->contentUpdated = false;
+    if (temp) {
+        return p;
+    }
+
+    tab->saved = true;
     REDRAW_UI();
+
+    return tab->filePath;
 }
 
 void newNote(filesystem::path p) {
@@ -5175,9 +5232,9 @@ void newNote(filesystem::path p) {
         }
 
         ++untitledNotes;
-        newTab(getVaultPath(selectedVault) / title);
+        newTab(getVaultPath(selectedVault) / title, false);
     } else {
-        newTab(p);
+        newTab(p, false);
     }
 
     updateWindowTitle();
@@ -5189,7 +5246,7 @@ void newNote(filesystem::path p) {
         CONTENT_BLOCK_VISIBLE, 0,
         0.0f, 0.0f, 0.0f, 1, 0, new Rope()
     });
-    tab->contentUpdated = true;
+    tab->saved = false;
     REDRAW_UI();
 
     TAB_BAR.show = true;
@@ -6111,7 +6168,10 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
     #endif
 }
 
-void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note") {
+void newTab(
+    filesystem::path path = getVaultPath(selectedVault) / "Untitled Note",
+    bool saved = false
+) {
     vector<ContentBlock> content;
     vector<ContentCommand> commands;
     vector<ContentCommandExt> extCommands;
@@ -6135,7 +6195,7 @@ void newTab(filesystem::path path = getVaultPath(selectedVault) / "Untitled Note
     }
 
     tabs.push_back(ContentTab {
-        false, false, false,
+        false, false, saved,
         0.0f, 0.0f, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         commands, extCommands, content, path
     });
@@ -7242,7 +7302,7 @@ void renderElement(
 
             uint32_t offset = 0;
 
-            if (!tab->contentUpdated && tab->firstVisibleCBIndex != 0) {
+            if (tab->saved && tab->firstVisibleCBIndex != 0) {
                 offset = tab->firstVisibleCBIndex;
                 i = offset;
             }
@@ -10911,11 +10971,11 @@ void processCBCommand(ContentCommand cmd) {
     updateCBCursor(tab, getCBTextCursor(resolution));
 
     if (append) {
-        if (!tab->contentUpdated) {
+        if (tab->saved) {
             rerenderUI = true;
         }
 
-        tab->contentUpdated = true;
+        tab->saved = false;
 
         if (tab->currentCommand < tab->commands.size() - 1) {
             auto cmdIter = tab->commands.end() - 1;
@@ -11441,7 +11501,7 @@ void processCBRedo(ContentTab* tab) {
         ++tab->currentCommand;
     }
 
-    tab->contentUpdated = true;
+    tab->saved = false;
 
     #undef CONCAT
     #undef PROC
@@ -11992,6 +12052,60 @@ void hideContextMenus() {
             }
         }
     }
+}
+
+void saveSession() {
+    SessionData sd = { 0 };
+
+    if (tabs.empty()) {
+        createLastSessionFile(sd);
+        return;
+    }
+
+    sd.tabCount = tabs.size();
+    sd.activeTabIndex = activeTabIndex;
+
+    uint32_t index = 0;
+
+    for (ContentTab tab: tabs) {
+        string tempPath = "";
+
+        if (!tab.saved) {
+            tempPath = saveFile(&tab, true).string();
+        }
+
+        SessionTab st = {
+            tab.saved,
+            tab.filePath.string(),
+            tempPath,
+        };
+
+        sd.tabs.push_back(st);
+        ++index;
+    }
+
+    SessionData oldSd = readLastSessionFile();
+
+    if (oldSd.tabCount > 0) {
+        for (SessionTab oldTab : oldSd.tabs) {
+            if (!oldTab.tempPath.empty()) {
+                bool foundInNewSessionData = false;
+
+                for (SessionTab st : sd.tabs) {
+                    if (st.tempPath == oldTab.tempPath) {
+                        foundInNewSessionData = true;
+                        break;
+                    }
+                }
+
+                if (!foundInNewSessionData) {
+                    filesystem::remove(oldTab.tempPath);
+                }
+            }
+        }
+    }
+
+    createLastSessionFile(sd);
 }
 
 #ifdef DEBUG_BOUNDS

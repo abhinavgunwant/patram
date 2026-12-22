@@ -755,7 +755,7 @@ struct ContentBlockBounds {
 struct ContentTab {
     bool textSelected;
     bool cbTextMouseDown;
-    bool contentUpdated;
+    bool saved;
 
     float scrollOffsetY;
     float maxHeight;
@@ -940,7 +940,7 @@ void initElement(
 void insertContentBlock(uint32_t tabIndex, ContentBlockType type, string text, uint32_t index);
 void appendContentBlock(uint32_t tabIndex, ContentBlockType type, string text);
 void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex);
-void newTab(filesystem::path tabPath);
+void newTab(filesystem::path tabPath, bool saved);
 void closeTab(uint32_t index);
 void closeCurrentTab();
 void adjustTabOffset();
@@ -1079,8 +1079,8 @@ SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up);
 vector<ContentBlock>::iterator getFirstVisibleCB(ContentTab* tab);
 vector<ContentBlock>::iterator getLastVisibleCB(ContentTab* tab);
 
-void openFile(bool openDialog, filesystem::path p = "");
-void saveFile();
+void openFile(bool openDialog, filesystem::path p = "", filesystem::path temp = "");
+filesystem::path saveFile(ContentTab* tab, bool temp = false);
 void newNote(filesystem::path p = "");
 void updateWindowTitle();
 
@@ -1096,6 +1096,8 @@ void showNewFolderDialog();
 void showNewNoteDialog();
 void showErrorDialog(string title, string message);
 void hideContextMenus();
+
+void saveSession();
 
 #ifdef DEBUG_BOUNDS
 void initBoundsRendering();
