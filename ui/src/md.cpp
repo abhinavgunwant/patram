@@ -87,7 +87,7 @@ void MarkdownParser::parseHeading() {
         }
     }
 
-    if (match(' ')) {
+    if (peek() == ' ') {
         switch (hashes) {
             case 1: cbType = static_cast<uint8_t>(ContentBlockType::Heading1); break;
             case 2: cbType = static_cast<uint8_t>(ContentBlockType::Heading2); break;
@@ -98,7 +98,7 @@ void MarkdownParser::parseHeading() {
         }
 
         if (hashes > 0 && hashes < 7) {
-            startIndex = rci.index();
+            startIndex = rci.index() + 1;
         }
     }
 

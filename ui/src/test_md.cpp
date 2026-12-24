@@ -59,17 +59,19 @@ TEST_END
 TEST_START(mdParsingBasic, "Markdown Parsing Basic Test")
     Rope* mdText = new Rope("# some heading 1 text");
 
-    // Markdown md = parseContent(mdText);
     MarkdownParser parser(mdText);
     Markdown md = parser.parse();
 
+    ASSERT_EQ(md.startIndex, 2);
     ASSERT_EQ((int)md.cbType, (int)ContentBlockType::Heading1);
     ASSERT_EQ(md.fragments.size(), 1);
     ASSERT_EQ((int)md.fragments[0].fragType, (int)MarkdownFragmentType::Normal);
 
     // "some heading 1 text"
-    ASSERT_EQ(md.fragments[0].text.startIndex, 2); 
-    ASSERT_EQ(md.fragments[0].text.length, 19); 
+    ASSERT_EQ(mdText->getString(), "# some heading 1 text");
+    ASSERT_EQ(md.fragments[0].text.startIndex, 2);
+    ASSERT_EQ(md.fragments[0].text.length, 19);
+    ASSERT_EQ(mdText->substring(md.fragments[0].text), "some heading 1 text");
 TEST_END
 
 TEST_START(bulletParsing, "Markdown bullet parsing")
