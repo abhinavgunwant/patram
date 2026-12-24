@@ -8679,19 +8679,7 @@ inline ContentFragmentRenderResult drawContentFragment(
     RopeRenderResult rrr;
 
     if (cb.type == ContentBlockType::Code) {
-        uint32_t startIndex = fragment.text.startIndex;
-        uint32_t length = fragment.text.length;
-
-        if (fragmentIndex == 0) {
-            length += startIndex;
-            startIndex = cb.startIndex;
-        }
-
-        if (
-            cb.rope->length() == 3
-            && (*cb.rope)[0] == '`' && (*cb.rope)[1] == '`'
-            && (*cb.rope)[2] == '`'
-        ) {
+        if (fragment.fragHint == MarkdownFragmentHint::CodeEnd) {
             return { x, y, 0, 0, 0 };
         }
 
@@ -8699,8 +8687,8 @@ inline ContentFragmentRenderResult drawContentFragment(
             x, y,
             cb.rope,
             CHARACTER_MONO,
-            startIndex,
-            length,
+            0,
+            fragment.text.length + fragment.text.startIndex,
             getCBFontSize(cb.type),
             darkTheme ? WHITE_INDEX : BLACK_INDEX,
             textVertices

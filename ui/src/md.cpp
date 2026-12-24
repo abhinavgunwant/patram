@@ -73,7 +73,11 @@ void MarkdownParser::advance() {
 }
 
 inline void MarkdownParser::pushNormalFragment(uint32_t index, uint32_t length) {
-    fragments.push_back({ MarkdownFragmentType::Normal, { index, length } });
+    fragments.push_back({
+        MarkdownFragmentType::Normal,
+        MarkdownFragmentHint::None,
+        { index, length },
+    });
 }
 
 void MarkdownParser::parseHeading() {
@@ -147,7 +151,9 @@ bool MarkdownParser::parseBold() {
             }
 
             fragments.push_back({
-                MarkdownFragmentType::Bold, { index, length }
+                MarkdownFragmentType::Bold,
+                MarkdownFragmentHint::None,
+                { index, length },
             });
 
             parseItalics();
@@ -164,7 +170,11 @@ bool MarkdownParser::parseBold() {
     }
 
     if (length) {
-        fragments.push_back({ MarkdownFragmentType::Bold, { index, length } });
+        fragments.push_back({
+            MarkdownFragmentType::Bold,
+            MarkdownFragmentHint::None,
+            { index, length },
+        });
     }
 
     return true;
@@ -195,7 +205,9 @@ bool MarkdownParser::parseItalics() {
             }
 
             fragments.push_back({
-                MarkdownFragmentType::Italic, { index, length }
+                MarkdownFragmentType::Italic,
+                MarkdownFragmentHint::None,
+                { index, length },
             });
 
             parseBold();
@@ -213,7 +225,9 @@ bool MarkdownParser::parseItalics() {
 
     if (length) {
         fragments.push_back({
-            MarkdownFragmentType::Italic, { index, length }
+            MarkdownFragmentType::Italic,
+            MarkdownFragmentHint::None,
+            { index, length },
         });
     }
 
@@ -243,6 +257,7 @@ bool MarkdownParser::parseCode() {
     uint32_t length = 0;
     uint32_t tickCount = 0;
     bool foundTick = false;
+    bool threeTicks = false;
 
     cbType = static_cast<uint8_t>(ContentBlockType::Code);
     startIndex = index + 3;
@@ -252,24 +267,40 @@ bool MarkdownParser::parseCode() {
             ++tickCount;
 
             if (foundTick && tickCount == 3) {
+                threeTicks = true;
                 break;
             }
 
             foundTick = true;
-        } else if (!foundTick) {
+        } else {
             ++length;
-        } else if (foundTick) {
+
+            if (foundTick) {
+                length += tickCount;
+            }
+
             foundTick = false;
-            length += tickCount;
-            tickCount = 0;
         }
 
         advance();
     }
 
+    MarkdownFragmentHint hint = MarkdownFragmentHint::None;
+
+    if (threeTicks) {
+        hint = MarkdownFragmentHint::CodeEnd;
+    } else {
+        if (length) {
+            hint = MarkdownFragmentHint::CodeStart;
+        } else {
+            hint = MarkdownFragmentHint::CodeEnd;
+        }
+    }
+
     fragments.push_back({
         MarkdownFragmentType::Code,
-        { index + 3, length },
+        hint,
+        { index + tickCount, length },
     });
 
     return true;
@@ -329,6 +360,7 @@ bool MarkdownParser::parseImage() {
 
     fragments.push_back({
         .fragType = MarkdownFragmentType::Image,
+        .fragHint = MarkdownFragmentHint::None,
         .imgOrLink = {
             .url = { .startIndex = urlStartIndex, .length = urlLength },
             .text = { .startIndex = altTextStartIndex, .length = altTextLength }
@@ -425,7 +457,11 @@ void MarkdownParser::parseNormalText() {
         ++length;
     }
 
-    fragments.push_back({ MarkdownFragmentType::Normal, { index, length } });
+    fragments.push_back({
+        MarkdownFragmentType::Normal,
+        MarkdownFragmentHint::None,
+        { index, length },
+    });
 }
 
 void MarkdownParser::parseQuote() {
@@ -464,12 +500,16 @@ bool MarkdownParser::parseTableRow() {
 
                 if (gotDash) {
                     fragments.push_back({
-                        MarkdownFragmentType::Separator, { 0, 0 }
+                        MarkdownFragmentType::Separator,
+                        MarkdownFragmentHint::None,
+                        { 0, 0 },
                     });
                     gotDash = false;
                 } else {
                     fragments.push_back({
-                        MarkdownFragmentType::Normal, { startIndex, length }
+                        MarkdownFragmentType::Normal,
+                        MarkdownFragmentHint::None,
+                        { startIndex, length },
                     });
                 }
 
@@ -663,7 +703,11 @@ Markdown MarkdownParser::parse() {
 }
 
 Markdown MarkdownParser::parseAs(uint8_t cbType) {
-    fragments.push_back({ MarkdownFragmentType::Normal, { 0, rope->length() } });
+    fragments.push_back({
+        MarkdownFragmentType::Normal,
+        MarkdownFragmentHint::None,
+        { 0, rope->length() },
+    });
 
     return { cbType, 0, 0, 0, fragments };
 }

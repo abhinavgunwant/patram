@@ -16,6 +16,12 @@ enum class MarkdownFragmentType: uint8_t {
     Separator,
 };
 
+enum class MarkdownFragmentHint : uint8_t {
+    None,
+    CodeStart,
+    CodeEnd,
+};
+
 struct MarkdownImageOrLink {
     RopeViewData url;
     RopeViewData text;
@@ -28,6 +34,7 @@ struct MarkdownLink {
 
 struct MarkdownFragment {
     MarkdownFragmentType fragType;
+    MarkdownFragmentHint fragHint;
 
     union {
         RopeViewData text;
