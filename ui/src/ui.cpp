@@ -5121,7 +5121,7 @@ void openFile(bool openDialog, filesystem::path p, filesystem::path temp) {
                 ContentBlock cb = ContentBlock {
                     ContentBlockType::Paragraph,
                     CONTENT_BLOCK_VISIBLE, 0,
-                    0.0f, 0.0f, 0.0f, 1, 0, new Rope(line),
+                    0.0f, 0.0f, 1, 0, new Rope(line),
                 };
 
                 updateCBTypeForBounds(cb, currentBoundType);
@@ -5244,7 +5244,7 @@ void newNote(filesystem::path p) {
     tab->contentBlocks.emplace_back(ContentBlock {
         ContentBlockType::Paragraph,
         CONTENT_BLOCK_VISIBLE, 0,
-        0.0f, 0.0f, 0.0f, 1, 0, new Rope()
+        0.0f, 0.0f, 1, 0, new Rope()
     });
     tab->saved = false;
     REDRAW_UI();
@@ -6052,8 +6052,7 @@ void insertContentBlock(uint32_t tabIndex, ContentBlockType type, string text, u
     ContentBlock cb = ContentBlock {
         type,
         CONTENT_BLOCK_VISIBLE, 0,
-        0.0f, 0.0f, 0.0f,
-        0, 0,
+        0.0f, 0.0f, 0, 0,
         new Rope(text),
     };
 
@@ -6070,8 +6069,7 @@ void appendContentBlock(uint32_t tabIndex, ContentBlockType type, string text) {
     tabs[tabIndex].contentBlocks.push_back(ContentBlock {
         type,
         CONTENT_BLOCK_VISIBLE, 0,
-        0.0f, 0.0f, 0.0f,
-        0, 0,
+        0.0f, 0.0f, 0, 0,
         new Rope(text),
     });
 }
@@ -6185,8 +6183,7 @@ void newTab(
     content.push_back(ContentBlock {
         ContentBlockType::Title,
         CONTENT_BLOCK_VISIBLE, 0,
-        0.0f, 0.0f, 0.0f,
-        1, 0,
+        0.0f, 0.0f, 1, 0,
         new Rope(path.filename().string()),
     });
 
@@ -8402,7 +8399,6 @@ inline Vec2 getActiveContentDimensions() {
 inline void setCBDimensions(vector<ContentBlock>::iterator cb, bool first, bool calculateHeight) {
     if (first) {
         cb->top = CONTENT_CONTAINER.top + getCBVerticalMargins(cb->type).x;
-        cb->left = CONTENT_CONTAINER.left;
     } else {
         auto prev = cb - 1;
 
@@ -8410,7 +8406,6 @@ inline void setCBDimensions(vector<ContentBlock>::iterator cb, bool first, bool 
         Vec2 currMargins = getCBVerticalMargins((*cb).type);
 
         cb->top = prev->top + prev->height + prevMargins.x + currMargins.x;
-        cb->left = prev->left;
     }
 
     if (calculateHeight) {
@@ -10078,7 +10073,7 @@ void deleteCBsToDeletedBlocks(
 
         extCmd->deletedBlocks.emplace_back(ContentBlock {
             (*cbIter).type, 0, 0,
-            0.0f, 0.0f, 0.0f, 0, 0, Rope::deepCopy((*cbIter).rope)
+            0.0f, 0.0f, 0, 0, Rope::deepCopy((*cbIter).rope)
         });
     }
 
@@ -10363,7 +10358,7 @@ ContentDeletionType deleteSelectedCBText(
 
         extCmd->deletedBlocks.push_back(ContentBlock {
             (*itr).type,
-            0, 0, 0.0f, 0.0f, 0.0f, 0, 0,
+            0, 0, 0.0f, 0.0f, 0, 0,
             new Rope((*itr).rope->getString().substr(
                 cmd->startCursorPos,
                 extCmd->endCursorPos - cmd->startCursorPos
@@ -10387,7 +10382,7 @@ ContentDeletionType deleteSelectedCBText(
         tab->contentBlocks.insert(START, ContentBlock {
             ContentBlockType::Paragraph,
             CONTENT_BLOCK_VISIBLE, 0,
-            0.0f, 0.0f, 0.0f, 1, 0, new Rope()
+            0.0f, 0.0f, 1, 0, new Rope()
         });
         return ContentDeletionType::DeleteMultipleCBs;
     }
@@ -10404,7 +10399,7 @@ ContentDeletionType deleteSelectedCBText(
 
         extCmd->deletedBlocks.push_back(ContentBlock {
             lastBlockType,
-            0, 0, 0.0f, 0.0f, 0.0f, 0, 0,
+            0, 0, 0.0f, 0.0f, 0, 0,
             new Rope(ropeString),
         });
         return ContentDeletionType::DeleteMultipleCBsPartialLast;
@@ -10418,9 +10413,8 @@ ContentDeletionType deleteSelectedCBText(
 
         string ropeString = (*firstCB).rope->getString();
         extCmd->deletedBlocks.push_back(ContentBlock {
-            (*firstCB).type,
-            (*firstCB).flags, 0,
-            0.0f, 0.0f, 0.0f, 0, 0,
+            (*firstCB).type, (*firstCB).flags,
+            0, 0.0f, 0.0f, 0, 0,
             new Rope(ropeString.substr(cmd->startCursorPos, ropeString.length() - cmd->startCursorPos))
         });
         (*firstCB).rope->remove(cmd->startCursorPos, ropeString.length() - cmd->startCursorPos);
@@ -10442,7 +10436,7 @@ ContentDeletionType deleteSelectedCBText(
 
     extCmd->deletedBlocks.push_back(ContentBlock {
         (*firstCB).type,
-        0, 0, 0.0f, 0.0f, 0.0f, 0, 0,
+        0, 0, 0.0f, 0.0f, 0, 0,
         new Rope(firstRopeString.substr(cmd->startCursorPos, firstRopeString.length() - cmd->startCursorPos))
     });
 
@@ -10450,7 +10444,7 @@ ContentDeletionType deleteSelectedCBText(
 
     extCmd->deletedBlocks.push_back(ContentBlock {
         (*lastCB).type,
-        0, 0, 0.0f, 0.0f, 0.0f, 0, 0,
+        0, 0, 0.0f, 0.0f, 0, 0,
         new Rope(lastRopeString.substr(0, extCmd->endCursorPos))
     });
 
@@ -10473,7 +10467,7 @@ vector<ContentBlock> textToCB(string& text) {
             if (!str.empty()) {
                 blocks.push_back(ContentBlock {
                     ContentBlockType::Paragraph,
-                    0, 0, 0.0f, 0.0f, 0.0f, 1, 0, new Rope(str)
+                    0, 0, 0.0f, 0.0f, 1, 0, new Rope(str)
                 });
             }
 
@@ -10492,7 +10486,7 @@ vector<ContentBlock> textToCB(string& text) {
         if (!str.empty()) {
             blocks.push_back(ContentBlock {
                 ContentBlockType::Paragraph,
-                0, 0, 0.0f, 0.0f, 0.0f, 1, 0, new Rope(str)
+                0, 0, 0.0f, 0.0f, 1, 0, new Rope(str)
             });
         }
     }
@@ -10832,8 +10826,7 @@ bool processCBNewLineCommand(
             ContentBlock {
                 type,
                 CONTENT_BLOCK_VISIBLE, 0,
-                0.0f, 0.0f, 0.0f,
-                0, 0,
+                0.0f, 0.0f, 0, 0,
                 new Rope()
             }
         );
@@ -10851,8 +10844,7 @@ bool processCBNewLineCommand(
                     ContentBlock {
                         cb->type,
                         CONTENT_BLOCK_VISIBLE, 0,
-                        0.0f, 0.0f, 0.0f,
-                        0, 0,
+                        0.0f, 0.0f, 0, 0,
                         rope
                 });
 
@@ -10869,8 +10861,7 @@ bool processCBNewLineCommand(
             ContentBlock {
                 cb->type,
                 CONTENT_BLOCK_VISIBLE, 0,
-                0.0f, 0.0f, 0.0f,
-                0, 0,
+                0.0f, 0.0f, 0, 0,
                 nullptr
             });
     }

@@ -653,7 +653,6 @@ struct ContentBlock {
     uint16_t imgID;
 
     float top;
-    float left;
     float height;
 
     uint32_t rows;
