@@ -648,9 +648,9 @@ struct ContentFragmentRenderResult {
 
 struct ContentBlock {
     ContentBlockType type;
-
     uint8_t flags;
-    uint16_t imgID;
+
+    uint32_t imgID;
 
     float top;
     float height;
@@ -1015,7 +1015,7 @@ void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv);
 void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void drawCBMoveMarker(vector<RectVertex>& rv);
-uint16_t addCBImage(string location, uint16_t id = 0);
+uint16_t addCBImage(string location, uint32_t id = 0);
 void loadCBImages();
 CBImageRenderQueueResult queueImageForRender(float x, float y, uint32_t imageID);
 inline CBImageBufferSwapResult loadCBImageIntoPBOBuffer(CBImage* image, uint32_t bufferIndex);

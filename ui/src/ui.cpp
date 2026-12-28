@@ -9524,8 +9524,8 @@ void drawCBMoveMarker(vector<RectVertex>& rv) {
     #undef GET_TOP
 }
 
-uint16_t addCBImage(string location, uint16_t id) {
-    uint16_t newId;
+uint16_t addCBImage(string location, uint32_t id) {
+    uint32_t newId;
     bool oldId = false;
 
     if (id == 0) {
