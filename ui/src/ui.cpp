@@ -6074,6 +6074,34 @@ void appendContentBlock(uint32_t tabIndex, ContentBlockType type, string text) {
     });
 }
 
+void resetContentTypes(ContentTab* tab, uint32_t index1, uint32_t index2) {
+    if (
+        tab == nullptr
+        || index1 >= tab->contentBlocks.size()
+        || index2 >= tab->contentBlocks.size()
+    ) {
+        return;
+    }
+
+    uint32_t smallerIndex;
+    uint32_t greaterIndex;
+
+    if (index1 < index2) {
+        smallerIndex = index1;
+        greaterIndex = index2;
+    } else {
+        smallerIndex = index2;
+        greaterIndex = index1;
+    }
+
+    auto begin = tab->contentBlocks.begin() + smallerIndex;
+    auto end = tab->contentBlocks.begin() + greaterIndex;
+
+    for (auto itr = begin; itr != end; ++itr) {
+        itr->type = ContentBlockType::Paragraph;
+    }
+}
+
 void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
     if (tabIndex >= tabs.size()) { error("Invalid tab!"); return; }
     if (newIndex == oldIndex || newIndex == 0 || oldIndex == 0) {
@@ -6118,6 +6146,8 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
             printContentBlocks(activeTabIndex);
         #endif
 
+        resetContentTypes(tab, newIndex, oldIndex);
+
         return;
     }
 
@@ -6145,6 +6175,8 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
 
         tab->cursorPosition = tab->contentBlocks[tab->cursorCBIndex].rope->length();
 
+        resetContentTypes(tab, newIndex, oldIndex);
+
         return;
     }
 
@@ -6166,6 +6198,8 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
     #ifdef DEBUG_CONTENT_BLOCKS
         printContentBlocks(activeTabIndex);
     #endif
+
+    resetContentTypes(tab, newIndex, oldIndex);
 }
 
 void newTab(
