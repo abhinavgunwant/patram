@@ -7375,9 +7375,8 @@ void renderElement(
                         } else {
                             currentBoundType = ContentBlockType::None;
                         }
-                    }
 
-                    drawCBMoveMarker(rva);
+                    }
                 }
 
                 if (drawContentBlock(
@@ -7420,6 +7419,7 @@ void renderElement(
 
             if (grInfo.redraw) {
                 drawCBTextSelection(tab, rva);
+                drawCBMoveMarker(rva);
                 updateCBCursor(tab, getCBTextCursor(resolution));
 
                 if (tab->maxHeight > elem.height) {
