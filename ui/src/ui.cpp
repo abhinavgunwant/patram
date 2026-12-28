@@ -6095,6 +6095,8 @@ void moveContentBlock(uint32_t tabIndex, uint32_t newIndex, uint32_t oldIndex) {
         return;
     }
 
+    REDRAW_CB();
+
     if (
         cInfo.mmTargetIndex > 1
         && cInfo.mmTargetIndex < tab->contentBlocks.size()
@@ -7138,6 +7140,30 @@ void renderTextSelection(Cursor& c) {
     glDrawArrays(GL_TRIANGLES, 0, c.selection.numVertices);
 }
 
+bool isCodeStart(ContentBlock cb) {
+    if (cb.type == ContentBlockType::Code) {
+        MarkdownParser parser(cb.rope);
+        Markdown md = parser.parse();
+
+        return !md.fragments.empty()
+            && md.fragments[0].fragHint == MarkdownFragmentHint::CodeStart;
+    }
+
+    return false;
+}
+
+bool isCodeEnd(ContentBlock cb) {
+    if (cb.type == ContentBlockType::Code) {
+        MarkdownParser parser(cb.rope);
+        Markdown md = parser.parse();
+
+        return !md.fragments.empty()
+            && md.fragments[0].fragHint == MarkdownFragmentHint::CodeEnd;
+    }
+
+    return false;
+}
+
 void renderElement(
     UIElement& elem,
     Vec2 &resolution,
@@ -7335,6 +7361,7 @@ void renderElement(
             float currentBoundHeight = 0.0f;
             bool currentBoundActive = false;
             ContentBlock startBlock = { ContentBlockType::None, 0 };
+            bool codeBlockEnded = false;
 
             for (
                 auto itr = tab->contentBlocks.begin() + offset;
@@ -7346,10 +7373,12 @@ void renderElement(
 
                 if (grInfo.redraw) {
                     if (currentBoundType == ContentBlockType::None) {
+                        bool _isCodeStart = isCodeStart(*itr);
+
                         if (
-                            itr->type == ContentBlockType::Code
-                            || itr->type == ContentBlockType::Quote
+                            itr->type == ContentBlockType::Quote
                             || itr->type == ContentBlockType::TableRow
+                            || _isCodeStart
                         ) {
                             startBlock = *itr;
                             currentBoundType = itr->type;
@@ -7357,16 +7386,31 @@ void renderElement(
 
                             for (
                                 auto itr2 = itr;
-                                itr2 != tab->contentBlocks.end() && itr2->type == currentBoundType;
+                                itr2 != tab->contentBlocks.end();
                                 ++itr2, ++j
                             ) {
+                                if (
+                                    !_isCodeStart
+                                    && itr2->type != currentBoundType
+                                ) {
+                                    break;
+                                }
+
                                 if (j == tab->cursorCBIndex) {
                                     currentBoundActive = true;
                                     break;
                                 }
+
+                                if (_isCodeStart && isCodeEnd(*itr2)) {
+                                    break;
+                                }
                             }
                         }
-                    } else if (itr->type != currentBoundType || end && visible) {
+                    } else if (
+                        currentBoundType == ContentBlockType::Code && codeBlockEnded
+                        || itr->type != currentBoundType && currentBoundType != ContentBlockType::Code
+                        || end && visible
+                    ) {
                         renderBounds = true;
                         boundType = currentBoundType;
 
@@ -7376,6 +7420,7 @@ void renderElement(
                             currentBoundType = ContentBlockType::None;
                         }
 
+                        codeBlockEnded = false;
                     }
                 }
 
@@ -7415,6 +7460,14 @@ void renderElement(
                 }
 
                 if (end) { break; }
+
+                if (
+                    grInfo.redraw
+                    && currentBoundType == ContentBlockType::Code
+                    && isCodeEnd(*itr)
+                ) {
+                    codeBlockEnded = true;
+                }
             }
 
             if (grInfo.redraw) {
@@ -8850,9 +8903,14 @@ inline bool drawContentBlock(
         MarkdownParser parser(cb->rope);
         Markdown md = parser.parse();
 
-        if (index && cb->type != ContentBlockType::Code) {
-            cb->type = (ContentBlockType)md.cbType;
-            cb->startIndex = md.startIndex;
+        if (index) {
+            if (currentBoundType == ContentBlockType::Code) {
+                cb->type = ContentBlockType::Code;
+                cb->startIndex = 0;
+            } else {
+                cb->type = (ContentBlockType) md.cbType;
+                cb->startIndex = md.startIndex;
+            }
         }
 
         bool renderRope = true;
