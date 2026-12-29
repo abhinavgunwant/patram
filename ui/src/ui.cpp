@@ -4466,24 +4466,23 @@ inline Vec2 getCBVerticalMargins(ContentBlockType cbType) {
 }
 
 SelectionData getCBTextCursor(Vec2 &resolution) {
-    ContentTab* tab = &tabs[activeTabIndex];
-    uint32_t tempTabIndex = tab->cursorCBIndex;
+    ContentTab* tab = CURRENT_TAB;
 
-    if (tempTabIndex >= tab->contentBlocks.size()) {
-        tempTabIndex = tab->contentBlocks.size() - 1;
+    if (tab->cursorCBIndex >= tab->contentBlocks.size()) {
+        tab->cursorCBIndex = tab->contentBlocks.size() - 1;
     }
 
-    ContentBlock* cb = &tab->contentBlocks[tempTabIndex];
+    ContentBlock* cb = &tab->contentBlocks[tab->cursorCBIndex];
 
     RopeTraverser rt(cb->rope);
 
     uint8_t fontSize = getCBFontSize(cb->type);
 
     float x = contentLeft;
-    float y = (*cb).top;
+    float y = cb->top;
 
-    if (tempTabIndex > 0 && y == 0) {
-        ContentBlock* prev = &tab->contentBlocks[tempTabIndex - 1];
+    if (tab->cursorCBIndex > 0 && y == 0) {
+        ContentBlock* prev = &tab->contentBlocks[tab->cursorCBIndex - 1];
         y = prev->top + getCBVerticalMargins(prev->type).y;
     }
 
@@ -11038,8 +11037,6 @@ void processCBCommand(ContentCommand cmd) {
             break;
         }
     }
-
-    updateCBCursor(tab, getCBTextCursor(resolution));
 
     if (append) {
         if (tab->saved) {
