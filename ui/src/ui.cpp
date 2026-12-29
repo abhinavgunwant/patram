@@ -2434,7 +2434,7 @@ void setupUI(bool isDarkTheme, Arena& arena, uint8_t* pngData) {
     grInfo.rect.bufferSize = 6 * sizeof(RectVertex);
 
     grInfo.line.numVertices = 8;
-    grInfo.line.bufferSize = 8 * 2 * sizeof(LineVertex);
+    grInfo.line.bufferSize = 8 * sizeof(LineVertex);
 
     glGenVertexArrays(1, &grInfo.line.vao);
     glBindVertexArray(grInfo.line.vao);
@@ -7372,6 +7372,7 @@ void renderElement(
             if (grInfo.redraw) {
                 iconVertices.reserve(grInfo.icon.bufferSize > 9600 ? grInfo.icon.bufferSize : 9600);
                 textVertices.reserve(grInfo.text.numVertices);
+                lv.reserve(grInfo.line.numVertices);
                 rva.reserve(grInfo.rect.numVertices);
                 cbImageLoader.renderQueue.clear();
                 vector<Bounds> temp;
@@ -7379,6 +7380,7 @@ void renderElement(
 
                 addRectangle(0, 0, 0, 0, 0, 0, rva);
                 appendCharVertices(0, 0, CHAR_EMPTY, 0, iconVertices);
+                addLine(0, 0, 0, 0, 0, lv);
 
                 drawContentBlockHighlight(iconVertices, rva);
             }
