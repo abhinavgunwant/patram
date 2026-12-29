@@ -7370,7 +7370,7 @@ void renderElement(
             vector<LineVertex> lv;
 
             if (grInfo.redraw) {
-                iconVertices.reserve(grInfo.icon.bufferSize > 9600 ? grInfo.icon.bufferSize : 9600);
+                iconVertices.reserve(grInfo.icon.numVertices);
                 textVertices.reserve(grInfo.text.numVertices);
                 lv.reserve(grInfo.line.numVertices);
                 rva.reserve(grInfo.rect.numVertices);
