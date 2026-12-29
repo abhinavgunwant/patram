@@ -7363,7 +7363,7 @@ void renderElement(
                 i = offset;
             }
 
-            vector<vector<TableCellInfo>> table;
+            vector<TableRow> table;
             vector<TextVertex> iconVertices;
             vector<TextVertex> textVertices;
             vector<RectVertex> rva;
@@ -8461,7 +8461,7 @@ void drawContentBlockBounds(
     float currentBoundY,
     float currentBoundHeight,
     uint32_t index,
-    vector<vector<TableCellInfo>>& table,
+    vector<TableRow>& table,
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva,
     vector<LineVertex>& lv
@@ -8533,7 +8533,7 @@ void drawContentBlockBounds(
         bool titleRow = false;
         bool titleColumn = false;
 
-        for (vector<TableCellInfo> row: table) {
+        for (TableRow row: table) {
             uint32_t columnIndex = 0;
 
             #ifdef DEBUG_CB_TABLES
@@ -8543,7 +8543,7 @@ void drawContentBlockBounds(
             bool foundRowSeparator = true;
             bool foundColumnSeparator = false;
 
-            for (TableCellInfo cell: row) {
+            for (TableCellInfo cell: row.row) {
                 if (!cell.text.empty()) {
                     avgColWidths[columnIndex] += cell.width;
                     ++colCellCount[columnIndex];
@@ -8667,14 +8667,22 @@ void drawContentBlockBounds(
             addLine(x, y, x + tableWidth + margins, y, lineColor, lv);
         }
 
+        ContentTab* tab = CURRENT_TAB;
+
         rowIndex = 0;
 
-        for (vector<TableCellInfo> row : table) {
+        for (TableRow row : table) {
+            ContentBlock* cb = &tab->contentBlocks[row.cbIndex];
+
             x = contentLeft;
             uint32_t colIndex = 0;
             float rowHeight = 0.0f;
 
-            for (TableCellInfo column : row) {
+            if (cb != nullptr) {
+                cb->top = y;
+            }
+
+            for (TableCellInfo column : row.row) {
                 if (colIndex == 1 && hasTitle && titleColumn) {
                     ++colIndex;
                     continue;
@@ -8714,6 +8722,9 @@ void drawContentBlockBounds(
             y += rowHeight + TABLE_LINE_THICKNESS;
             tableHeight += rowHeight + TABLE_LINE_THICKNESS;
 
+            if (cb != nullptr) {
+                cb->height = rowHeight + TABLE_LINE_THICKNESS * 0.5f;
+            }
 
             if (hasTitle && titleColumn) {
                 addLine(contentLeft, y, contentLeft + tableWidth + margins - 2 * TABLE_CELL_PADDING - TABLE_LINE_THICKNESS, y, lineColor, lv);
@@ -8894,7 +8905,7 @@ inline bool drawContentBlock(
     Vec2 &resolution,
     Vec2 &cursor,
     uint32_t index,
-    vector<vector<TableCellInfo>>& table,
+    vector<TableRow>& table,
     vector<TextVertex>& iconVertices,
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva
@@ -9107,9 +9118,7 @@ inline bool drawContentBlock(
                         }
                     }
 
-                    table.push_back(row);
-                    cb->height = height;
-                    cb->rows = rows;
+                    table.push_back({ index, row });
                 }
             }
             break;
@@ -9209,8 +9218,10 @@ inline bool drawContentBlock(
                 }
             }
 
-            cb->height = height;
-            cb->rows = rows;
+            if (cb->type != ContentBlockType::TableRow || isActive) {
+                cb->height = height;
+                cb->rows = rows;
+            }
         }
 
         cbmei.bounds.push_back(Bounds {

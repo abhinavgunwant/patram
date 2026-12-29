@@ -375,6 +375,11 @@ struct TableCellInfo {
     bool separator;
 };
 
+struct TableRow {
+    uint32_t cbIndex;
+    vector<TableCellInfo> row;
+};
+
 void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
 void keyCallback(GLFWwindow* window, int key, int scanCode, int action, int mods);
 void resizeCallback(GLFWwindow* window, int width, int height);
@@ -980,7 +985,7 @@ void drawContentBlockBounds(
     float currentBoundY,
     float currentBoundHeight,
     uint32_t index,
-    vector<vector<TableCellInfo>>& table,
+    vector<TableRow>& table,
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva,
     vector<LineVertex>& lv
@@ -1005,7 +1010,7 @@ bool drawContentBlock(
     Vec2 &resolution,
     Vec2 &cursor,
     uint32_t index,
-    vector<vector<TableCellInfo>>& table,
+    vector<TableRow>& table,
     vector<TextVertex>& iconVertices,
     vector<TextVertex>& textVertices,
     vector<RectVertex>& rva
