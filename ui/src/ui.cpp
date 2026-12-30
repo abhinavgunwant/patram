@@ -1345,11 +1345,11 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
 
                 ContentTab* tab = &tabs[b.source.cb.tabIndex];
 
-                if (b.source.cb.index == 0 || tabs.empty()) {
-                    return;
-                }
+                if (tabs.empty()) { return; }
 
                 if (cInfo.moveMouseDown) {
+                    if (b.source.cb.index == 0) { return; }
+
                     cInfo.mmTargetIndex = b.source.cb.index + 1;
                     cInfo.showMoveMarker = true;
 
@@ -1377,8 +1377,11 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                     uint32_t oldIndex = cInfo.hlCBIndex;
 
                     // TODO: Make sure the cursor is not over a scrollbar.
-                    cInfo.showHLCB = true;
-                    cInfo.hlCBIndex = b.source.cb.index;
+                    if (b.source.cb.index != 0) {
+                        cInfo.showHLCB = true;
+                        cInfo.hlCBIndex = b.source.cb.index;
+                    }
+
                     tab->activeCBIndex = b.source.cb.index;
 
                     if (oldShow == false || oldIndex != cInfo.hlCBIndex) {
@@ -1389,6 +1392,17 @@ void cursorPosCallback(GLFWwindow * window, double xpos, double ypos) {
                         SelectionData sd = getCBTextCursorFromScreenCoords(mouseX, mouseY, resolution);
 
                         if (sd.cursorCBIndex != tab->cursorCBIndex) {
+                            if (
+                                sd.cursorCBIndex != 0 && tab->cursorCBIndex == 0
+                                || sd.cursorCBIndex == 0 && tab->cursorCBIndex != 0
+                            ) {
+                                if (tab->textSelected && tab->cursorCBIndex == 0) {
+                                    tab->selEndCursorPosition = tab->contentBlocks[0].rope->length();
+                                }
+
+                                return;
+                            }
+
                             cbTextDragging = true;
 
                             if (tab->textSelected) {
@@ -3215,9 +3229,22 @@ void cbKeyCallback(int key, int action, int mod) {
 
                     if (shift) {
                         if (sd.cursorCBIndex == 0) {
-                            tab->textSelected = false;
-                            tab->cursorPosition = sd.cursorPosition;
-                            tab->cursorCBIndex = 0;
+                            if (!tab->textSelected) {
+                                tab->textSelected = true;
+                                tab->initialCursorPosition = tab->cursorPosition;
+                                tab->initialCBIndex = tab->cursorCBIndex;
+                                tab->selEndCursorPosition = tab->cursorPosition;
+                                tab->selEndCBIndex = tab->cursorCBIndex;
+                            }
+
+                            tab->cursorPosition = 0;
+                            tab->selStartCursorPosition = 0;
+                            tab->selStartCBIndex = tab->cursorCBIndex;
+
+                            sd.cursorCBIndex = tab->cursorCBIndex;
+                            sd.cursorPosition = 0;
+                            updateCBCursor(tab, sd);
+                            break;
                         } else if (sd.cursorCBIndex != tab->cursorCBIndex) {
                             if (tab->textSelected) {
                                 if (sd.cursorCBIndex < tab->initialCBIndex) {
@@ -3297,6 +3324,16 @@ void cbKeyCallback(int key, int action, int mod) {
                     if (shift) {
                         if (sd.cursorCBIndex != tab->cursorCBIndex) {
                             cbTextDragging = true;
+
+                            if (tab->cursorCBIndex == 0 && sd.cursorCBIndex != 0) {
+                                tab->textSelected = true;
+                                tab->selEndCursorPosition = tab->contentBlocks[0].rope->length();
+                                sd.cursorCBIndex = 0;
+                                sd.cursorPosition = tab->selEndCursorPosition;
+
+                                updateCBCursor(tab, sd);
+                                break;
+                            }
 
                             if (tab->textSelected) {
                                 if (sd.cursorCBIndex == tab->initialCBIndex) {
