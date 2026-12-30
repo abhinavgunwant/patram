@@ -201,6 +201,8 @@ CBImageLoader cbImageLoader = { 0 };
 
 Cursor globalCursor = { 0 };
 
+filesystem::path updatedFileName;
+
 #ifdef DEBUG_TEXT
     float prevTextTime = 0.0f;
     float textTime = 0.0f;
@@ -2779,6 +2781,12 @@ void enterRenderLoop() {
     saveSession();
 }
 
+void updateFilePath(ContentTab* tab) {
+    string newFileName = tab->contentBlocks[0].rope->getString();
+    updatedFileName = tab->filePath.parent_path() / newFileName;
+    tab->saved = false;
+}
+
 void defaultKeyCallback(UIElement* elem, int key, int action, int mod) {
     if (action == GLFW_PRESS || action == GLFW_REPEAT) {
         switch (key) {
@@ -3464,7 +3472,9 @@ void cbKeyCallback(int key, int action, int mod) {
                 }
                 break;
 
-            case GLFW_KEY_BACKSPACE:
+            case GLFW_KEY_BACKSPACE: {
+                bool updatePath = false;
+
                 if (
                     CUR_POS <= cb->rope->length() && CUR_POS > 0
                     || tab->textSelected
@@ -3472,26 +3482,35 @@ void cbKeyCallback(int key, int action, int mod) {
                     uint32_t ropeLen = cb->rope->length();
 
                     if (tab->textSelected){
-                        tab->extCommands.push_back(ContentCommandExt {
-                            ContentDeletionType::None,
-                            tab->selEndCBIndex,
-                            tab->selEndCursorPosition,
-                            vector<ContentBlock>(),
-                            vector<ContentBlock>(),
-                        });
+                        if (
+                            tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0
+                            || tab->selStartCBIndex != 0 && tab->selEndCBIndex != 0
+                        ) {
+                            tab->extCommands.push_back(ContentCommandExt {
+                                ContentDeletionType::None,
+                                tab->selEndCBIndex,
+                                tab->selEndCursorPosition,
+                                vector<ContentBlock>(),
+                                vector<ContentBlock>(),
+                            });
 
-                        processCBCommand(ContentCommand {
-                            CommandType::DeleteSelected,
-                            true,
-                            static_cast<uint16_t>(tab->extCommands.size() - 1),
-                            tab->selStartCBIndex,
-                            tab->selStartCursorPosition,
-                            ""
-                        });
+                            processCBCommand(ContentCommand {
+                                CommandType::DeleteSelected,
+                                true,
+                                static_cast<uint16_t>(tab->extCommands.size() - 1),
+                                tab->selStartCBIndex,
+                                tab->selStartCursorPosition,
+                                ""
+                            });
 
-                        tab->cursorPosition = tab->selStartCursorPosition;
-                        tab->cursorCBIndex = tab->selStartCBIndex;
-                        UNSELECT();
+                            tab->cursorPosition = tab->selStartCursorPosition;
+                            tab->cursorCBIndex = tab->selStartCBIndex;
+
+                            updatePath = tab->selEndCBIndex == 0
+                                && tab->selStartCBIndex == 0;
+
+                            UNSELECT();
+                        }
                     } else {
                         uint32_t prevCursorPos = CUR_POS;
 
@@ -3506,31 +3525,42 @@ void cbKeyCallback(int key, int action, int mod) {
                         if (CUR_POS != 0 && prevCursorPos != ropeLen) {
                             DECR_CURSOR();
                         }
+
+                        updatePath = tab->cursorCBIndex == 0;
                     }
 
                     UPDATE();
                 } else if (CUR_POS == 0) {
                     if (tab->textSelected) {
-                        tab->extCommands.push_back(ContentCommandExt {
-                            ContentDeletionType::None,
-                            tab->selEndCBIndex,
-                            tab->selEndCursorPosition,
-                            vector<ContentBlock>(),
-                            vector<ContentBlock>(),
-                        });
+                        if (
+                            tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0
+                            || tab->selStartCBIndex != 0 && tab->selEndCBIndex != 0
+                        ) {
+                            tab->extCommands.push_back(ContentCommandExt {
+                                ContentDeletionType::None,
+                                tab->selEndCBIndex,
+                                tab->selEndCursorPosition,
+                                vector<ContentBlock>(),
+                                vector<ContentBlock>(),
+                            });
 
-                        processCBCommand(ContentCommand {
-                            CommandType::DeleteSelected,
-                            true,
-                            static_cast<uint16_t>(tab->extCommands.size() - 1),
-                            tab->selStartCBIndex,
-                            tab->selStartCursorPosition,
-                            ""
-                        });
+                            processCBCommand(ContentCommand {
+                                CommandType::DeleteSelected,
+                                true,
+                                static_cast<uint16_t>(tab->extCommands.size() - 1),
+                                tab->selStartCBIndex,
+                                tab->selStartCursorPosition,
+                                ""
+                            });
 
-                        tab->cursorPosition = tab->selStartCursorPosition;
-                        tab->cursorCBIndex = tab->selStartCBIndex;
-                        UNSELECT();
+                            tab->cursorPosition = tab->selStartCursorPosition;
+                            tab->cursorCBIndex = tab->selStartCBIndex;
+
+                            updatePath = tab->selEndCBIndex == 0
+                                && tab->selStartCBIndex == 0;
+
+                            UNSELECT();
+                        }
                     } else {
                         if (tab->cursorCBIndex > 1) {
                             vector<ContentBlock> cbs;
@@ -3558,38 +3588,55 @@ void cbKeyCallback(int key, int action, int mod) {
 
                             --tab->cursorCBIndex;
                             tab->cursorPosition = newCursorPos;
+
                             UPDATE();
                         }
                     }
                 }
-                break;
 
-            case GLFW_KEY_DELETE:
+                if (updatePath) {
+                    updateFilePath(tab);
+                }
+            }
+            break;
+
+            case GLFW_KEY_DELETE: {
+                bool updatePath = false;
+
                 if (
                     CUR_POS < cb->rope->length() && CUR_POS >= 0
                     || tab->textSelected
                 ) {
                     if (tab->textSelected) {
-                        tab->extCommands.push_back(ContentCommandExt {
-                            ContentDeletionType::None,
-                            tab->selEndCBIndex,
-                            tab->selEndCursorPosition,
-                            vector<ContentBlock>(),
-                            vector<ContentBlock>(),
-                        });
+                        if (
+                            tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0
+                            || tab->selStartCBIndex != 0 && tab->selEndCBIndex == 0
+                        ) {
+                            tab->extCommands.push_back(ContentCommandExt {
+                                ContentDeletionType::None,
+                                tab->selEndCBIndex,
+                                tab->selEndCursorPosition,
+                                vector<ContentBlock>(),
+                                vector<ContentBlock>(),
+                            });
 
-                        processCBCommand(ContentCommand {
-                            CommandType::DeleteSelected,
-                            true,
-                            static_cast<uint16_t>(tab->extCommands.size() - 1),
-                            tab->selStartCBIndex,
-                            tab->selStartCursorPosition,
-                            ""
-                        });
+                            processCBCommand(ContentCommand {
+                                CommandType::DeleteSelected,
+                                true,
+                                static_cast<uint16_t>(tab->extCommands.size() - 1),
+                                tab->selStartCBIndex,
+                                tab->selStartCursorPosition,
+                                ""
+                            });
 
-                        tab->cursorPosition = tab->selStartCursorPosition;
-                        tab->cursorCBIndex = tab->selStartCBIndex;
-                        UNSELECT();
+                            tab->cursorPosition = tab->selStartCursorPosition;
+                            tab->cursorCBIndex = tab->selStartCBIndex;
+
+                            updatePath = tab->selEndCBIndex == 0
+                                && tab->selStartCBIndex == 0;
+
+                            UNSELECT();
+                        }
                     } else {
                         processCBCommand(ContentCommand {
                             CommandType::Delete,
@@ -3598,31 +3645,42 @@ void cbKeyCallback(int key, int action, int mod) {
                             tab->cursorCBIndex, CUR_POS,
                             string(1, (*cb->rope)[CUR_POS])
                         });
+
+                        updatePath = tab->cursorCBIndex == 0;
                     }
 
                     UPDATE();
                 } else if (CUR_POS == cb->rope->length()) {
                     if (tab->textSelected) {
-                        tab->extCommands.push_back(ContentCommandExt {
-                            ContentDeletionType::None,
-                            tab->selEndCBIndex,
-                            tab->selEndCursorPosition,
-                            vector<ContentBlock>(),
-                            vector<ContentBlock>(),
-                        });
+                        if (
+                            tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0
+                            || tab->selStartCBIndex != 0 && tab->selEndCBIndex == 0
+                        ) {
+                            tab->extCommands.push_back(ContentCommandExt {
+                                ContentDeletionType::None,
+                                tab->selEndCBIndex,
+                                tab->selEndCursorPosition,
+                                vector<ContentBlock>(),
+                                vector<ContentBlock>(),
+                            });
 
-                        processCBCommand(ContentCommand {
-                            CommandType::DeleteSelected,
-                            true,
-                            static_cast<uint16_t>(tab->extCommands.size() - 1),
-                            tab->selStartCBIndex,
-                            tab->selStartCursorPosition,
-                            ""
-                        });
+                            processCBCommand(ContentCommand {
+                                CommandType::DeleteSelected,
+                                true,
+                                static_cast<uint16_t>(tab->extCommands.size() - 1),
+                                tab->selStartCBIndex,
+                                tab->selStartCursorPosition,
+                                ""
+                            });
 
-                        tab->cursorPosition = tab->selStartCursorPosition;
-                        tab->cursorCBIndex = tab->selStartCBIndex;
-                        UNSELECT();
+                            tab->cursorPosition = tab->selStartCursorPosition;
+                            tab->cursorCBIndex = tab->selStartCBIndex;
+
+                            updatePath = tab->selEndCBIndex == 0
+                                && tab->selStartCBIndex == 0;
+
+                            UNSELECT();
+                        }
                     } else {
                         if (
                             tab->cursorCBIndex != 0
@@ -3651,7 +3709,12 @@ void cbKeyCallback(int key, int action, int mod) {
                         }
                     }
                 }
-                break;
+
+                if (updatePath) {
+                    updateFilePath(tab);
+                }
+            }
+            break;
 
             case GLFW_KEY_A:
                 if (ctrl) {
@@ -3714,25 +3777,37 @@ void cbKeyCallback(int key, int action, int mod) {
                     ClipboardResponse resp = pasteFromClipboard();
 
                     if (tab->textSelected) {
-                        tab->extCommands.push_back(ContentCommandExt {
-                            ContentDeletionType::None,
-                            tab->selEndCBIndex,
-                            tab->selEndCursorPosition,
-                            vector<ContentBlock>(),
-                            vector<ContentBlock>(),
-                        });
+                        if (
+                            tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0
+                            || tab->selStartCBIndex != 0 && tab->selEndCBIndex != 0
+                        ) {
+                            tab->extCommands.push_back(ContentCommandExt {
+                                ContentDeletionType::None,
+                                tab->selEndCBIndex,
+                                tab->selEndCursorPosition,
+                                vector<ContentBlock>(),
+                                vector<ContentBlock>(),
+                            });
 
-                        processCBCommand(ContentCommand {
-                            CommandType::Replace,
-                            true,
-                            static_cast<uint16_t>(tab->extCommands.size() - 1),
-                            tab->selStartCBIndex,
-                            tab->selStartCursorPosition,
-                            resp.str,
-                        });
+                            processCBCommand(ContentCommand {
+                                CommandType::Replace,
+                                true,
+                                static_cast<uint16_t>(tab->extCommands.size() - 1),
+                                tab->selStartCBIndex,
+                                tab->selStartCursorPosition,
+                                resp.str,
+                            });
 
-                        UNSELECT();
-                        UPDATE();
+                            if (
+                                tab->selStartCBIndex == 0
+                                && tab->selEndCBIndex == 0
+                            ) {
+                                updateFilePath(tab);
+                            }
+
+                            UNSELECT();
+                            UPDATE();
+                        }
                     } else {
                         if (resp.respType == ClipboardResponseType::Ok) {
                             if (!resp.str.empty()) {
@@ -5211,6 +5286,17 @@ filesystem::path saveFile(ContentTab* tab, bool temp) {
     }
 
     tab->saved = true;
+
+    if (
+        filesystem::exists(tab->filePath)
+        && filesystem::is_regular_file(tab->filePath)
+        && !updatedFileName.empty()
+    ) {
+        filesystem::rename(tab->filePath, updatedFileName);
+        tab->filePath = updatedFileName;
+        updatedFileName.clear();
+    }
+
     REDRAW_UI();
 
     return tab->filePath;
@@ -10356,31 +10442,46 @@ UIElement* getElementFromScreenCoords(UIElement * root, float x, float y) {
 }
 
 void cbKeypressType(ContentTab* tab, string text) {
+    bool updatePath = 0;
+
     if (tab->textSelected) {
-        tab->extCommands.push_back(ContentCommandExt {
-            ContentDeletionType::None,
-            tab->selEndCBIndex,
-            tab->selEndCursorPosition,
-            vector<ContentBlock>(),
-            vector<ContentBlock>(),
-        });
+        if (
+            tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0
+            || tab->selStartCBIndex != 0 && tab->selEndCBIndex != 0
+        ) {
+            tab->extCommands.push_back(ContentCommandExt {
+                ContentDeletionType::None,
+                tab->selEndCBIndex,
+                tab->selEndCursorPosition,
+                vector<ContentBlock>(),
+                vector<ContentBlock>(),
+            });
 
-        processCBCommand(ContentCommand {
-            CommandType::Replace,
-            true,
-            static_cast<uint16_t>(tab->extCommands.size() - 1),
-            tab->selStartCBIndex,
-            tab->selStartCursorPosition,
-            text,
-        });
+            processCBCommand(ContentCommand {
+                CommandType::Replace,
+                true,
+                static_cast<uint16_t>(tab->extCommands.size() - 1),
+                tab->selStartCBIndex,
+                tab->selStartCursorPosition,
+                text,
+            });
 
-        tab->cursorPosition = tab->selStartCursorPosition + text.length();
-        tab->textSelected = false;
+            tab->cursorPosition = tab->selStartCursorPosition + text.length();
+            tab->textSelected = false;
+
+            updatePath = tab->selStartCBIndex == 0 && tab->selEndCBIndex == 0;
+        }
     } else {
         processCBCommand(ContentCommand {
-            CommandType::Type, false, 0, tab->cursorCBIndex, tab->cursorPosition, text
+            CommandType::Type, false, 0, tab->cursorCBIndex,
+            tab->cursorPosition, text
         });
         tab->cursorPosition += text.length();
+        updatePath = tab->cursorCBIndex == 0;
+    }
+
+    if (updatePath) {
+        updateFilePath(tab);
     }
 
     REDRAW_CB();
@@ -11142,12 +11243,15 @@ void processCBUndo(ContentTab* tab) {
     if (cmd == nullptr) { return; }
 
     bool decrement = false;
+    bool updatePath = false;
 
     switch (cmd->type) {
         case CommandType::Type: {
             CB_ROPE(cmd->startCBIndex)->remove(cmd->startCursorPos, cmd->str.length());
             SET_CURSOR_POS(cmd->startCursorPos);
             decrement = true;
+            updatePath = cmd->startCBIndex == 0;
+
             break;
         }
 
@@ -11354,7 +11458,10 @@ void processCBUndo(ContentTab* tab) {
 
             tab->cursorCBIndex = cmd->startCBIndex;
             tab->cursorPosition = cmd->startCursorPos;
+
             decrement = true;
+
+            updatePath = cmd->startCBIndex == 0 && extCmd->endCBIndex == 0;
 
             break;
         }
@@ -11382,6 +11489,7 @@ void processCBUndo(ContentTab* tab) {
             CB_ROPE(cmd->startCBIndex)->insert(cmd->startCursorPos - 1, cmd->str);
             SET_CURSOR_POS(cmd->startCursorPos + cmd->str.length() - 1);
             decrement = true;
+            updatePath = cmd->startCBIndex == 0;
             break;
         }
 
@@ -11389,6 +11497,7 @@ void processCBUndo(ContentTab* tab) {
             CB_ROPE(cmd->startCBIndex)->insert(cmd->startCursorPos, cmd->str);
             SET_CURSOR_POS(cmd->startCursorPos);
             decrement = true;
+            updatePath = cmd->startCBIndex == 0;
             break;
         }
 
@@ -11512,6 +11621,7 @@ void processCBUndo(ContentTab* tab) {
             }
 
             decrement = true;
+            updatePath = cmd->startCBIndex == 0 && extCmd->endCBIndex == 0;
 
             break;
         }
@@ -11536,6 +11646,10 @@ void processCBUndo(ContentTab* tab) {
         --tab->currentCommand;
     }
 
+    if (updatePath) {
+        updateFilePath(tab);
+    }
+
     REDRAW_CB();
 
     #undef START
@@ -11554,21 +11668,49 @@ void processCBRedo(ContentTab* tab) {
     ContentBlock* cb = &tab->contentBlocks[cmd->startCBIndex];
 
     bool append = false;
+    bool updatePath = false;
 
     switch (cmd->type) {
         case CommandType::Type: {
             append = processCBTypeCommand(tab, cmd, cb, false);
             tab->cursorPosition = cmd->startCursorPos + cmd->str.length();
+            if (tab->cursorCBIndex == 0) {
+                updateFilePath(tab);
+            }
             break;
         }
 
         case CommandType::Paste: append = PROC(Paste); break;
-        case CommandType::Replace: append = PROC(Replace); break;
+        case CommandType::Replace: {
+            append = PROC(Replace);
+
+            if (tab->extCommands.size() > cmd->extIndex) {
+                ContentCommandExt* cbExt = &tab->extCommands[cmd->extIndex];
+                updatePath = cmd->startCBIndex == 0 && cbExt->endCBIndex == 0;
+            }
+            break;
+        }
         case CommandType::NewLine: append = PROC(NewLine); break;
-        case CommandType::Backspace: append = PROC(Backspace); break;
-        case CommandType::Delete: append = PROC(Delete); break;
+        case CommandType::Backspace: {
+            append = PROC(Backspace);
+            updatePath = cmd->startCBIndex == 0;
+        }
+        break;
+        case CommandType::Delete: {
+            append = PROC(Delete);
+            updatePath = cmd->startCBIndex == 0;
+        }
+        break;
         case CommandType::DeleteMergeCB: append = PROC(DeleteMergeCB); break;
-        case CommandType::DeleteSelected: append = PROC(DeleteSelected); break;
+        case CommandType::DeleteSelected: {
+            append = PROC(DeleteSelected);
+
+            if (tab->extCommands.size() > cmd->extIndex) {
+                ContentCommandExt* cbExt = &tab->extCommands[cmd->extIndex];
+                updatePath = cmd->startCBIndex == 0 && cbExt->endCBIndex == 0;
+            }
+        }
+        break;
 
         case CommandType::MoveContentBlock: {
             append = true;
@@ -11580,6 +11722,10 @@ void processCBRedo(ContentTab* tab) {
 
     if (append) {
         ++tab->currentCommand;
+    }
+
+    if (updatePath) {
+        updateFilePath(tab);
     }
 
     tab->saved = false;
