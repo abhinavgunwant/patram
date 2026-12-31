@@ -4894,8 +4894,8 @@ SelectionData getCBTextCursorVertical(ContentTab* tab, bool page, bool up) {
         tab->cursorRow,
         0,
         tab->cursorCBIndex,
-        static_cast<float>(globalCursor.x),
-        static_cast<float>(globalCursor.y),
+        globalCursor.x,
+        globalCursor.y,
         0,
         SelectionCBPosition::Current,
     };
@@ -7235,6 +7235,9 @@ void updateTextCursor(Cursor& c, float x, float y, float height) {
     };
 
     c.time = TIME();
+
+    globalCursor.x = x;
+    globalCursor.y = y;
 
     glBindVertexArray(c.vao);
     glBindBuffer(GL_ARRAY_BUFFER, c.vbo);
