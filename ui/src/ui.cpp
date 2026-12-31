@@ -3440,12 +3440,86 @@ void cbKeyCallback(int key, int action, int mod) {
                 break;
 
             case GLFW_KEY_END:
-                CUR_POS = static_cast<uint32_t>(cb->rope->length());
+                if (shift) {
+                    if (!tab->textSelected) {
+                        tab->textSelected = true;
+                        tab->initialCBIndex = tab->cursorCBIndex;
+                        tab->initialCursorPosition = CUR_POS;
+                        tab->selStartCursorPosition = CUR_POS;
+                        tab->selStartCBIndex = tab->cursorCBIndex;
+                        CUR_POS = cb->rope->length();
+                        tab->selEndCursorPosition = CUR_POS;
+                        tab->selEndCBIndex = tab->cursorCBIndex;
+                    } else {
+                        if (
+                            tab->selStartCBIndex == tab->cursorCBIndex
+                            && tab->selEndCBIndex != tab->cursorCBIndex
+                        ) {
+                            CUR_POS = cb->rope->length();
+                            tab->selStartCursorPosition = CUR_POS;
+                        } else if (
+                            tab->selStartCBIndex != tab->cursorCBIndex
+                            && tab->selEndCBIndex == tab->cursorCBIndex
+                        ) {
+                            CUR_POS = cb->rope->length();
+                            tab->selEndCursorPosition = CUR_POS;
+                        } else {
+                            if (CUR_POS < tab->initialCursorPosition) {
+                                CUR_POS = cb->rope->length();
+                                tab->selStartCursorPosition = tab->initialCursorPosition;
+                                tab->selEndCursorPosition = CUR_POS;
+                            } else {
+                                CUR_POS = cb->rope->length();
+                                tab->selEndCursorPosition = CUR_POS;
+                            }
+                        }
+                    }
+                } else {
+                    CUR_POS = cb->rope->length();
+                    UNSELECT();
+                }
                 UPDATE();
                 break;
 
             case GLFW_KEY_HOME:
-                CUR_POS = 0;
+                if (shift) {
+                    if (!tab->textSelected) {
+                        tab->textSelected = true;
+                        tab->initialCBIndex = tab->cursorCBIndex;
+                        tab->initialCursorPosition = CUR_POS;
+                        tab->selEndCursorPosition = CUR_POS;
+                        tab->selEndCBIndex = tab->cursorCBIndex;
+                        CUR_POS = 0;
+                        tab->selStartCursorPosition = CUR_POS;
+                        tab->selStartCBIndex = tab->cursorCBIndex;
+                    } else {
+                        if (
+                            tab->selStartCBIndex == tab->cursorCBIndex
+                            && tab->selEndCBIndex != tab->cursorCBIndex
+                        ) {
+                            CUR_POS = 0;
+                            tab->selStartCursorPosition = CUR_POS;
+                        } else if (
+                            tab->selStartCBIndex != tab->cursorCBIndex
+                            && tab->selEndCBIndex == tab->cursorCBIndex
+                        ) {
+                            CUR_POS = 0;
+                            tab->selEndCursorPosition = CUR_POS;
+                        } else {
+                            if (CUR_POS < tab->initialCursorPosition) {
+                                CUR_POS = 0;
+                                tab->selStartCursorPosition = CUR_POS;
+                            } else {
+                                CUR_POS = 0;
+                                tab->selStartCursorPosition = CUR_POS;
+                                tab->selEndCursorPosition = tab->initialCursorPosition;
+                            }
+                        }
+                    }
+                } else {
+                    CUR_POS = 0;
+                    UNSELECT();
+                }
                 UPDATE();
                 break;
 
