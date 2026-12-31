@@ -1017,6 +1017,16 @@ bool drawContentBlock(
 );
 inline void drawContentBlockHighlight(vector<TextVertex>& iconVerts, vector<RectVertex>& rv);
 void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv);
+void updateCBTextSelection(
+    ContentTab* tab,
+    uint32_t initialCBIndex,
+    uint32_t initialCursorPosition,
+    uint32_t selStartCBIndex,
+    uint32_t selStartCursorPosition,
+    uint32_t selEndCBIndex,
+    uint32_t selEndCursorPosition
+);
+void unselectCBText(ContentTab* tab);
 void contentBlockMouseDownCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void contentBlockMouseUpCallback(UIElement* elem, float mouseX, float mouseY, Vec2 res);
 void drawCBMoveMarker(vector<RectVertex>& rv);

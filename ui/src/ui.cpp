@@ -2888,17 +2888,13 @@ void cbKeyCallback(int key, int action, int mod) {
         #define INCR_CURSOR() if (tab->cursorPosition < cb->rope->length()) { tab->cursorPosition++; }
         #define DECR_CURSOR() if (tab->cursorPosition > 0) { tab->cursorPosition--; }
         #define CUR_POS tab->cursorPosition
+        #define CUR_CB  tab->cursorCBIndex
         #define UPDATE() REDRAW_CB(); globalCursor.time = TIME();
-        #define UNSELECT() tab->textSelected = false;\
-            tab->selStartCBIndex = 0;\
-            tab->selStartCursorPosition = 0;\
-            tab->selEndCBIndex = 0;\
-            tab->selEndCursorPosition = 0
 
         switch (key) {
             case GLFW_KEY_ESCAPE:
                 if (tab->textSelected) {
-                    UNSELECT();
+                    unselectCBText(tab);
                 } else {
                     globalCursor.show = false;
                 }
@@ -2962,7 +2958,7 @@ void cbKeyCallback(int key, int action, int mod) {
                         if (tab->cursorPosition > 0) {
                             tab->cursorPosition = 0;
                         } else if (tab->cursorPosition == 0) {
-                            UNSELECT();
+                            unselectCBText(tab);
 
                             if (tab->cursorPosition == 0 && tab->cursorCBIndex > 0) {
                                 --tab->cursorCBIndex;
@@ -3030,20 +3026,17 @@ void cbKeyCallback(int key, int action, int mod) {
                             }
                         }
                     } else {
-                        tab->textSelected = true;
-                        tab->initialCursorPosition = tab->cursorPosition;
-                        tab->selStartCursorPosition = tab->cursorPosition - 1;
-                        tab->selEndCursorPosition = tab->cursorPosition;
-                        tab->selStartCBIndex = tab->cursorCBIndex;
-                        tab->selEndCBIndex = tab->cursorCBIndex;
-                        tab->initialCBIndex = tab->cursorCBIndex;
+                        updateCBTextSelection(
+                            tab, CUR_CB, CUR_POS, CUR_CB, CUR_POS - 1,
+                            CUR_CB, CUR_POS
+                        );
 
-                        if (tab->cursorPosition > 0) {
-                            --tab->cursorPosition;
+                        if (CUR_POS > 0) {
+                            --CUR_POS;
                         }
                     }
                 } else {
-                    UNSELECT();
+                    unselectCBText(tab);
 
                     if (tab->cursorPosition == 0 && tab->cursorCBIndex > 0) {
                         --tab->cursorCBIndex;
@@ -3111,7 +3104,7 @@ void cbKeyCallback(int key, int action, int mod) {
                     }
 
                     if (!found && tab->cursorPosition <= cb->rope->length()) {
-                        UNSELECT();
+                        unselectCBText(tab);
 
                         if (
                             tab->cursorPosition == cb->rope->length()
@@ -3191,16 +3184,14 @@ void cbKeyCallback(int key, int action, int mod) {
                             }
                         }
                     } else {
-                        tab->textSelected = true;
-                        tab->initialCursorPosition = tab->cursorPosition;
-                        tab->selStartCursorPosition = tab->cursorPosition;
-                        tab->selEndCursorPosition = ++tab->cursorPosition;
-                        tab->selStartCBIndex = tab->cursorCBIndex;
-                        tab->selEndCBIndex = tab->cursorCBIndex;
-                        tab->initialCBIndex = tab->cursorCBIndex;
+                        updateCBTextSelection(
+                            tab, CUR_CB, CUR_POS, CUR_CB, CUR_POS,
+                            CUR_CB, CUR_POS + 1
+                        );
+                        ++CUR_POS;
                     }
                 } else {
-                    UNSELECT();
+                    unselectCBText(tab);
 
                     if (
                         tab->cursorPosition == cb->rope->length()
@@ -3229,18 +3220,12 @@ void cbKeyCallback(int key, int action, int mod) {
 
                     if (shift) {
                         if (sd.cursorCBIndex == 0) {
-                            if (!tab->textSelected) {
-                                tab->textSelected = true;
-                                tab->initialCursorPosition = tab->cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
-                                tab->selEndCursorPosition = tab->cursorPosition;
-                                tab->selEndCBIndex = tab->cursorCBIndex;
-                            }
+                            updateCBTextSelection(
+                                tab, CUR_CB, CUR_POS, CUR_CB, 0,
+                                CUR_CB, CUR_POS
+                            );
 
-                            tab->cursorPosition = 0;
-                            tab->selStartCursorPosition = 0;
-                            tab->selStartCBIndex = tab->cursorCBIndex;
-
+                            CUR_POS = 0;
                             sd.cursorCBIndex = tab->cursorCBIndex;
                             sd.cursorPosition = 0;
                             updateCBCursor(tab, sd);
@@ -3257,14 +3242,11 @@ void cbKeyCallback(int key, int action, int mod) {
                                     tab->selEndCursorPosition = sd.cursorPosition;
                                 }
                             } else {
-                                tab->textSelected = true;
-
-                                tab->selStartCBIndex = sd.cursorCBIndex;
-                                tab->selStartCursorPosition = sd.cursorPosition;
-                                tab->selEndCBIndex = tab->cursorCBIndex;
-                                tab->selEndCursorPosition = tab->cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
-                                tab->initialCursorPosition = tab->cursorPosition;
+                                updateCBTextSelection(
+                                    tab, CUR_CB, CUR_POS,
+                                    sd.cursorCBIndex, sd.cursorPosition,
+                                    CUR_CB, CUR_POS
+                                );
                             }
                         } else if (sd.cursorPosition != tab->cursorPosition) {
                             if (tab->textSelected) {
@@ -3292,19 +3274,15 @@ void cbKeyCallback(int key, int action, int mod) {
                                     }
                                 }
                             } else {
-                                tab->textSelected = true;
-                                tab->initialCursorPosition = tab->cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
-
-                                tab->selStartCBIndex = sd.cursorCBIndex;
-                                tab->selEndCBIndex = tab->cursorCBIndex;
-                                tab->selStartCursorPosition = sd.cursorPosition;
-                                tab->selEndCursorPosition = tab->cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
+                                updateCBTextSelection(
+                                    tab, CUR_CB, CUR_POS,
+                                    sd.cursorCBIndex, sd.cursorPosition,
+                                    CUR_CB, CUR_POS
+                                );
                             }
                         }
                     } else {
-                        UNSELECT();
+                        unselectCBText(tab);
                     }
 
                     updateCBCursor(tab, sd);
@@ -3350,14 +3328,10 @@ void cbKeyCallback(int key, int action, int mod) {
                                     tab->selEndCursorPosition = sd.cursorPosition;
                                 }
                             } else {
-                                tab->textSelected = true;
-
-                                tab->selStartCBIndex = tab->cursorCBIndex;
-                                tab->selStartCursorPosition = tab->cursorPosition;
-                                tab->selEndCBIndex = sd.cursorCBIndex;
-                                tab->selEndCursorPosition = sd.cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
-                                tab->initialCursorPosition = tab->cursorPosition;
+                                updateCBTextSelection(
+                                    tab, CUR_CB, CUR_POS, CUR_CB, CUR_POS,
+                                    sd.cursorCBIndex, sd.cursorPosition
+                                );
                             }
 
                             tab->cursorCBIndex = sd.cursorCBIndex;
@@ -3390,22 +3364,17 @@ void cbKeyCallback(int key, int action, int mod) {
                                     }
                                 }
                             } else {
-                                tab->textSelected = true;
-                                tab->initialCursorPosition = tab->cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
-
-                                tab->selStartCBIndex = tab->cursorCBIndex;
-                                tab->selEndCBIndex = sd.cursorCBIndex;
-                                tab->selStartCursorPosition = tab->cursorPosition;
-                                tab->selEndCursorPosition = sd.cursorPosition;
-                                tab->initialCBIndex = tab->cursorCBIndex;
+                                updateCBTextSelection(
+                                    tab, CUR_CB, CUR_POS, CUR_CB, CUR_POS,
+                                    sd.cursorCBIndex, sd.cursorPosition
+                                );
                             }
 
                             tab->cursorCBIndex = sd.cursorCBIndex;
                             tab->cursorPosition = sd.cursorPosition;
                         }
                     } else {
-                        UNSELECT();
+                        unselectCBText(tab);
                     }
 
                     updateCBCursor(tab, sd);
@@ -3442,41 +3411,45 @@ void cbKeyCallback(int key, int action, int mod) {
             case GLFW_KEY_END:
                 if (shift) {
                     if (!tab->textSelected) {
-                        tab->textSelected = true;
-                        tab->initialCBIndex = tab->cursorCBIndex;
-                        tab->initialCursorPosition = CUR_POS;
-                        tab->selStartCursorPosition = CUR_POS;
-                        tab->selStartCBIndex = tab->cursorCBIndex;
-                        CUR_POS = cb->rope->length();
-                        tab->selEndCursorPosition = CUR_POS;
-                        tab->selEndCBIndex = tab->cursorCBIndex;
+                        uint32_t ropeLen = cb->rope->length();
+
+                        updateCBTextSelection(
+                            tab, CUR_CB, CUR_POS, CUR_CB, CUR_POS,
+                            CUR_CB, ropeLen
+                        );
+
+                        CUR_POS = ropeLen;
                     } else {
+                        const uint32_t len = cb->rope->length();
+
                         if (
-                            tab->selStartCBIndex == tab->cursorCBIndex
-                            && tab->selEndCBIndex != tab->cursorCBIndex
+                            tab->initialCBIndex == CUR_CB
+                            && tab->initialCursorPosition == len
                         ) {
-                            CUR_POS = cb->rope->length();
-                            tab->selStartCursorPosition = CUR_POS;
+                            unselectCBText(tab);
                         } else if (
-                            tab->selStartCBIndex != tab->cursorCBIndex
-                            && tab->selEndCBIndex == tab->cursorCBIndex
+                            tab->selStartCBIndex == CUR_CB
+                            && tab->selEndCBIndex != CUR_CB
                         ) {
-                            CUR_POS = cb->rope->length();
-                            tab->selEndCursorPosition = CUR_POS;
+                            tab->selStartCursorPosition = len;
+                        } else if (
+                            tab->selStartCBIndex != CUR_CB
+                            && tab->selEndCBIndex == CUR_CB
+                        ) {
+                            tab->selEndCursorPosition = len;
                         } else {
                             if (CUR_POS < tab->initialCursorPosition) {
-                                CUR_POS = cb->rope->length();
                                 tab->selStartCursorPosition = tab->initialCursorPosition;
-                                tab->selEndCursorPosition = CUR_POS;
-                            } else {
-                                CUR_POS = cb->rope->length();
-                                tab->selEndCursorPosition = CUR_POS;
                             }
+
+                            tab->selEndCursorPosition = len;
                         }
+
+                        CUR_POS = len;
                     }
                 } else {
                     CUR_POS = cb->rope->length();
-                    UNSELECT();
+                    unselectCBText(tab);
                 }
                 UPDATE();
                 break;
@@ -3484,41 +3457,39 @@ void cbKeyCallback(int key, int action, int mod) {
             case GLFW_KEY_HOME:
                 if (shift) {
                     if (!tab->textSelected) {
-                        tab->textSelected = true;
-                        tab->initialCBIndex = tab->cursorCBIndex;
-                        tab->initialCursorPosition = CUR_POS;
-                        tab->selEndCursorPosition = CUR_POS;
-                        tab->selEndCBIndex = tab->cursorCBIndex;
+                        updateCBTextSelection(
+                            tab, CUR_CB, CUR_POS, CUR_CB, 0, CUR_CB, CUR_POS
+                        );
                         CUR_POS = 0;
-                        tab->selStartCursorPosition = CUR_POS;
-                        tab->selStartCBIndex = tab->cursorCBIndex;
                     } else {
                         if (
+                            tab->initialCBIndex == CUR_CB
+                            && tab->initialCursorPosition == 0
+                        ) {
+                            unselectCBText(tab);
+                        } else if (
                             tab->selStartCBIndex == tab->cursorCBIndex
                             && tab->selEndCBIndex != tab->cursorCBIndex
                         ) {
-                            CUR_POS = 0;
-                            tab->selStartCursorPosition = CUR_POS;
+                            tab->selStartCursorPosition = 0;
                         } else if (
                             tab->selStartCBIndex != tab->cursorCBIndex
                             && tab->selEndCBIndex == tab->cursorCBIndex
                         ) {
-                            CUR_POS = 0;
-                            tab->selEndCursorPosition = CUR_POS;
+                            tab->selEndCursorPosition = 0;
                         } else {
-                            if (CUR_POS < tab->initialCursorPosition) {
-                                CUR_POS = 0;
-                                tab->selStartCursorPosition = CUR_POS;
-                            } else {
-                                CUR_POS = 0;
-                                tab->selStartCursorPosition = CUR_POS;
+                            if (CUR_POS >= tab->initialCursorPosition) {
                                 tab->selEndCursorPosition = tab->initialCursorPosition;
                             }
+
+                            tab->selStartCursorPosition = 0;
                         }
+
+                        CUR_POS = 0;
                     }
                 } else {
                     CUR_POS = 0;
-                    UNSELECT();
+                    unselectCBText(tab);
                 }
                 UPDATE();
                 break;
@@ -3620,7 +3591,7 @@ void cbKeyCallback(int key, int action, int mod) {
                             updatePath = tab->selEndCBIndex == 0
                                 && tab->selStartCBIndex == 0;
 
-                            UNSELECT();
+                            unselectCBText(tab);
                         }
                     } else {
                         uint32_t prevCursorPos = CUR_POS;
@@ -3670,7 +3641,7 @@ void cbKeyCallback(int key, int action, int mod) {
                             updatePath = tab->selEndCBIndex == 0
                                 && tab->selStartCBIndex == 0;
 
-                            UNSELECT();
+                            unselectCBText(tab);
                         }
                     } else {
                         if (tab->cursorCBIndex > 1) {
@@ -3746,7 +3717,7 @@ void cbKeyCallback(int key, int action, int mod) {
                             updatePath = tab->selEndCBIndex == 0
                                 && tab->selStartCBIndex == 0;
 
-                            UNSELECT();
+                            unselectCBText(tab);
                         }
                     } else {
                         processCBCommand(ContentCommand {
@@ -3790,7 +3761,7 @@ void cbKeyCallback(int key, int action, int mod) {
                             updatePath = tab->selEndCBIndex == 0
                                 && tab->selStartCBIndex == 0;
 
-                            UNSELECT();
+                            unselectCBText(tab);
                         }
                     } else {
                         if (
@@ -3830,13 +3801,12 @@ void cbKeyCallback(int key, int action, int mod) {
             case GLFW_KEY_A:
                 if (ctrl) {
                     const uint32_t len = cb->rope->length();
-                    tab->textSelected = true;
-                    tab->initialCursorPosition = tab->cursorPosition;
-                    tab->selStartCursorPosition = 0;
-                    tab->selEndCursorPosition = len;
-                    tab->selStartCBIndex = tab->cursorCBIndex;
-                    tab->selEndCBIndex = tab->cursorCBIndex;
-                    tab->cursorPosition = len;
+
+                    updateCBTextSelection(
+                        tab, CUR_CB, CUR_POS, CUR_CB, 0, CUR_CB, len
+                    );
+                    CUR_POS = len;
+                    UPDATE();
                 } else if (capsLck || shift) { TYPE("A"); } else { TYPE("a"); }
 
                 break;
@@ -3916,7 +3886,7 @@ void cbKeyCallback(int key, int action, int mod) {
                                 updateFilePath(tab);
                             }
 
-                            UNSELECT();
+                            unselectCBText(tab);
                             UPDATE();
                         }
                     } else {
@@ -4011,7 +3981,6 @@ void cbKeyCallback(int key, int action, int mod) {
         #undef DECR_CURSOR
         #undef CUR_POS
         #undef UPDATE
-        #undef UNSELECT
     }
 }
 
@@ -9671,6 +9640,34 @@ void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
             );
         }
     }
+}
+
+inline void updateCBTextSelection(
+    ContentTab* tab,
+    uint32_t initialCBIndex,
+    uint32_t initialCursorPosition,
+    uint32_t selStartCBIndex,
+    uint32_t selStartCursorPosition,
+    uint32_t selEndCBIndex,
+    uint32_t selEndCursorPosition
+) {
+    tab->textSelected = true;
+    tab->initialCBIndex = initialCBIndex;
+    tab->initialCursorPosition =initialCursorPosition;
+    tab->selStartCBIndex = selStartCBIndex;
+    tab->selStartCursorPosition = selStartCursorPosition;
+    tab->selEndCBIndex = selEndCBIndex;
+    tab->selEndCursorPosition = selEndCursorPosition;
+}
+
+inline void unselectCBText(ContentTab* tab) {
+    tab->textSelected = false;
+    tab->initialCBIndex = 0;
+    tab->initialCursorPosition = 0;
+    tab->selStartCBIndex = 0;
+    tab->selStartCursorPosition = 0;
+    tab->selEndCBIndex = 0;
+    tab->selEndCursorPosition = 0;
 }
 
 void cbMouseDownCallback(ContentTab* tab, float mouseX, float mouseY, Vec2 res) {
