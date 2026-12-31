@@ -9475,10 +9475,7 @@ void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
 
     float startX = 0.0f;
     float startY = 0.0f;
-    float startY_h = 0.0f;
     float endX = 0.0f;
-    float endY = 0.0f;
-    float endY_h = 0.0f;
 
     uint32_t cbIndex = tab->selStartCBIndex;
     uint32_t color = darkTheme ? SELECT_COLOR_DARK_INDEX : SELECT_COLOR_INDEX;
@@ -9546,33 +9543,34 @@ void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
                     && cbIter == lastIter - 1
                 ) {
                     selectionFinished = true;
+                    float oldEndx = endX;
                     endX = xpos;
-                    endY_h = yNet;
-                    endY = yNet + lineHeight;
+                    float w = endX - startX;
+
+                    if (cursorPosition == 0) {
+                        startX = oldEndx;
+                        w = 5.0f;
+                    }
 
                     #ifdef DEBUG_TEXT_SELECTION
                     cout << "\nDEBUG: Selection 1 (cb: " << cbIndex << ", row: "
                         << row << ", cur: " << cursorPosition << ") -> ("
-                        << startX << ", " << startY_h << ", " << endX - startX
+                        << startX << ", " << startY << ", " << w
                         << ", " << lineHeight << ")";
                     #endif
 
-                    addRectangle(
-                        startX, startY, endX - startX, lineHeight, color, 0, rv
-                    );
+                    addRectangle(startX, startY, w, lineHeight, color, 0, rv);
                     break;
                 }
 
                 if (xpos + glyphWidth > contentRight) {
                     if (selectionStarted) {
                         endX = xpos;
-                        endY_h = yNet;
-                        endY = yNet + lineHeight;
 
                         #ifdef DEBUG_TEXT_SELECTION
                         cout << "\nDEBUG: Selection 2 (cb: " << cbIndex
                             << ", row: " << row << ", cur: " << cursorPosition
-                            << ") -> (" << startX << ", " << startY_h << ", "
+                            << ") -> (" << startX << ", " << startY << ", "
                             << endX - startX << ", " << lineHeight << ")";
                         #endif
 
@@ -9626,8 +9624,6 @@ void drawCBTextSelection(ContentTab* tab, vector<RectVertex>& rv) {
             break;
         } else if (selectionStarted) {
             endX = xpos;
-            endY_h = yNet;
-            endY = yNet + lineHeight;
 
             #ifdef DEBUG_TEXT_SELECTION
             cout << "\nDEBUG: Selection 3 (cb: " << cbIndex << ", row: " << row
